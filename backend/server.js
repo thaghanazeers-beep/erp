@@ -1680,4 +1680,7 @@ app.listen(PORT, () => {
     workflowEngine.runScheduledChecks();
   }, 60 * 60 * 1000);
   setTimeout(() => workflowEngine.runScheduledChecks(), 5000);
+
+  // Notion auto-sync: every hour on the hour (incl. the 8 AM morning sync)
+  require('./services/notionSyncScheduler').start();
 });

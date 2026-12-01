@@ -275,6 +275,34 @@
 }
 .header-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
+/* ── ERP header dropdown ── */
+.erp-menu { position: relative; }
+.erp-menu-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 10px 6px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary);
+  font-size: 0.82rem; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+.erp-menu-btn:hover, .erp-menu-btn.open { background: var(--bg-hover); color: var(--text); }
+.erp-menu-btn.active { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.erp-menu-caret { transition: transform 0.15s; }
+.erp-menu-btn.open .erp-menu-caret { transform: rotate(180deg); }
+.erp-menu-pop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 300;
+  min-width: 210px; padding: 4px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow-lg); animation: fadeIn 0.12s ease;
+}
+.erp-menu-pop button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: none; border-radius: 6px; background: none;
+  color: var(--text-secondary); font-size: 0.85rem; text-align: left; cursor: pointer;
+}
+.erp-menu-pop button:hover { background: var(--bg-hover); color: var(--text); }
+.erp-menu-pop button.active { color: var(--primary); background: var(--primary-tint); font-weight: 500; }
+.erp-menu-pop svg { flex-shrink: 0; }
+
 /* ======================== MAIN AREA ======================== */
 .main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .content { flex: 1; overflow-y: auto; padding: 28px 32px; }

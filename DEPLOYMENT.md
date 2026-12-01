@@ -40,6 +40,9 @@ Health: GET /healthz
 | `APP_URL` | `https://erp.mayvel.ai` |
 | `NOTION_TOKEN` | (optional) for Notion sync — use the **rotated** token |
 | `NOTION_TASKS_DB` | (optional) Notion tasks data-source id |
+| `NOTION_AUTO_SYNC` | (optional) `false` turns off the automatic hourly Notion sync (on by default when Notion is configured) |
+| `NOTION_SYNC_TZ` | (optional) time zone for the sync schedule, default `Asia/Kolkata` |
+| `NOTION_SYNC_HOURS` | (optional) only sync at these hours, e.g. `8,12,16`; default is every hour |
 | `FILE_STORAGE` | `gridfs` — stores uploads in MongoDB (see File storage below) |
 | `SMTP_HOST/PORT/USER/PASS` | (optional) for invite emails |
 

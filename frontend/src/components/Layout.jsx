@@ -116,6 +116,19 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
     { id: 'erp-resources', label: 'Resources',       icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
   ];
 
+  // ERP lives in the header as one dropdown listing every ERP page.
+  const erpActive = erpItems.some(i => i.id === activePage);
+  const [erpOpen, setErpOpen] = useState(false);
+  const erpRef = useRef(null);
+  useEffect(() => {
+    if (!erpOpen) return;
+    const onDown = (e) => { if (erpRef.current && !erpRef.current.contains(e.target)) setErpOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setErpOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [erpOpen]);
+
   const pageTitles = {
     dashboard: 'Dashboard', tasks: 'Tasks', projects: 'Projects', sprints: 'Sprints',
     workflows: 'Workflows', team: 'Team Members', organization: 'Organization',
@@ -237,17 +250,6 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
             <span>Organization</span>
           </button>
 
-          {/* Legacy ERP (timesheets, P&L, reports) — opens the separate portal in a new tab */}
-          {/* ─── ERP: timesheets, approvals, P&L, reports, resources ─── */}
-          <div className="sidebar-section-row" style={{ marginTop: 12 }}>
-            <span className="sidebar-section-label">ERP</span>
-          </div>
-          {erpItems.map(item => (
-            <button key={item.id} className={`sidebar-link ${activePage === item.id ? 'active' : ''}`} onClick={() => onNavigate(item.id)}>
-              {item.icon}<span>{item.label}</span>
-            </button>
-          ))}
-
           <button className={`sidebar-link ${activePage === 'profile' ? 'active' : ''}`} onClick={() => onNavigate('profile')}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>Profile</span>
@@ -272,6 +274,22 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
             <h2 className="page-title">{pageTitles[activePage] || ''}</h2>
           </div>
           <div className="header-right">
+            <div className="erp-menu" ref={erpRef}>
+              <button className={`erp-menu-btn ${erpActive ? 'active' : ''} ${erpOpen ? 'open' : ''}`} onClick={() => setErpOpen(o => !o)} aria-haspopup="menu" aria-expanded={erpOpen}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg>
+                <span>ERP</span>
+                <svg className="erp-menu-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              {erpOpen && (
+                <div className="erp-menu-pop" role="menu">
+                  {erpItems.map(item => (
+                    <button key={item.id} role="menuitem" className={activePage === item.id ? 'active' : ''} onClick={() => { setErpOpen(false); onNavigate(item.id); }}>
+                      {item.icon}<span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <NotionSyncButton onToast={onToast} />
             <NotificationBell onToast={onToast} />
             <span className="header-user-name">{user?.name}</span>
