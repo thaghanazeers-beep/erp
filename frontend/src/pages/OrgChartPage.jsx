@@ -3,7 +3,6 @@ import { getTeam, getOrgChart, saveOrgChart } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useTeamspace } from '../context/TeamspaceContext';
 import { useOrg } from '../context/OrgContext';
-import { MAYVEL_ORG_CHART, CHART_VERSION } from '../data/mayvelOrgChart';
 import './OrgChartPage.css';
 
 const ROLE_COLORS = {
@@ -43,6 +42,22 @@ const loadCustomDepts = () => { try { return JSON.parse(localStorage.getItem('ma
 
 const genId = () => `node_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+// The chart's people come from the Team Members list: one card per active member,
+// linked by memberId, laid out in a grid. Reporting lines are drawn by the admin.
+const buildChartFromTeam = (members) => ({
+  nodes: members
+    .filter(m => m.active !== false)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+    .map((m, i) => ({ id: `member_${m._id}`, name: m.name, orgRole: 'Member', department: '', memberId: m._id, x: 20 + (i % 6) * 190, y: 40 + Math.floor(i / 6) * 110, w: 170, h: 72 })),
+  edges: [],
+});
+
+// Cards linked to a member always show that member's current name from the Team Members list.
+const withLiveNames = (chart, members) => {
+  const byId = new Map(members.map(m => [m._id, m.name]));
+  return { ...chart, nodes: chart.nodes.map(n => (n.memberId && byId.get(n.memberId) && byId.get(n.memberId) !== n.name ? { ...n, name: byId.get(n.memberId) } : n)) };
+};
+
 export default function OrgChartPage() {
   const canvasRef = useRef(null);
   const { user } = useAuth();
@@ -73,30 +88,22 @@ export default function OrgChartPage() {
   const [newDept, setNewDept] = useState('');
   const [newMemberId, setNewMemberId] = useState('');
 
-  // Load team members
-  useEffect(() => {
-    getTeam().then(res => setMembers(res.data)).catch(() => {});
-  }, []);
-
-  // Load chart from backend on mount / teamspace change
+  // Load the team list and the saved chart together: the team list is the source of
+  // names, and seeds the chart when none has been saved yet.
   useEffect(() => {
     setLoadingChart(true);
-    getOrgChart(activeTeamspaceId || '')
-      .then(res => {
-        const data = res.data;
-        if (data && data.nodes && data.nodes.length > 0) {
-          setChart({ nodes: data.nodes, edges: data.edges || [] });
-        } else {
-          // No chart in DB → seed with default Mayvel chart
-          setChart(MAYVEL_ORG_CHART);
-          setHasChanges(true); // mark as needing save
-        }
-      })
-      .catch(() => {
-        setChart(MAYVEL_ORG_CHART);
-        setHasChanges(true);
-      })
-      .finally(() => setLoadingChart(false));
+    Promise.all([
+      getTeam().then(res => res.data || []).catch(() => []),
+      getOrgChart(activeTeamspaceId || '').then(res => res.data).catch(() => null),
+    ]).then(([team, data]) => {
+      setMembers(team);
+      if (data && data.nodes && data.nodes.length > 0) {
+        setChart(withLiveNames({ nodes: data.nodes, edges: data.edges || [] }, team));
+      } else {
+        setChart(buildChartFromTeam(team));
+        setHasChanges(true); // not saved yet
+      }
+    }).finally(() => setLoadingChart(false));
   }, [activeTeamspaceId]);
 
   // Also persist to localStorage as backup
@@ -365,8 +372,8 @@ export default function OrgChartPage() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 12a9 9 0 1018 0 9 9 0 00-18 0M12 8v4l3 3"/></svg>
             Reset View
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Reset chart to Mayvel default? Your changes will be lost.')) { setChart(MAYVEL_ORG_CHART); setHasChanges(true); setSaveStatus(''); setZoom(0.55); setPan({ x: 20, y: 10 }); } }}>
-            🏢 Load Company Chart
+          <button className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Rebuild the chart from the Team Members list? Current cards and reporting lines will be replaced (nothing is saved until you click Save).')) { setChart(buildChartFromTeam(members)); setHasChanges(true); setSaveStatus(''); setZoom(0.55); setPan({ x: 20, y: 10 }); } }}>
+            🏢 Rebuild from Team
           </button>
         </div>
         <div className="orgchart-toolbar-right">
