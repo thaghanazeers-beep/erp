@@ -144,11 +144,16 @@ export default function TaskPanel({
   // ── Subtasks & progress ───────────────────────────────────────────────
   const subtasks = allTasks.filter(t => t.parentId === task.id);
   const doneSubs = subtasks.filter(s => s.status === 'Completed').length;
-  const progress = subtasks.length
+  const autoProgress = subtasks.length
     ? Math.round((100 * doneSubs) / subtasks.length)
     : task.estimatedHours > 0
       ? Math.min(100, Math.round((100 * (task.actualHours || 0)) / task.estimatedHours))
       : ({ 'Not Yet Started': 0, 'In Progress': 35, 'In Review': 80, 'Completed': 100, 'Rejected': 0 }[status] ?? 0);
+  // Manual progress (slider) overrides the automatic value until reset to auto.
+  const [manualProgress, setManualProgress] = useState(task.progress ?? null);
+  const progress = manualProgress ?? autoProgress;
+  const changeProgress = (v) => { if (!canEdit) return; const n = Math.max(0, Math.min(100, Number(v))); setManualProgress(n); autoSave({ progress: n }); };
+  const resetProgress = () => { if (!canEdit) return; setManualProgress(null); autoSave({ progress: null }); };
   const toggleSub = async (s) => {
     if (!canEdit) return;
     try { await updateTask(s.id, { status: s.status === 'Completed' ? 'Not Yet Started' : 'Completed', updatedBy: currentUser?.name }); onUpdated?.(); } catch (err) { console.error(err); }
@@ -408,9 +413,23 @@ export default function TaskPanel({
             <div className="tp-tabpanel">
               <div className="tp-progress">
                 <span>Progress</span>
-                <div className="tp-bar"><i style={{ width: `${progress}%`, background: progress >= 100 ? 'var(--accent-green)' : 'var(--primary)' }} /></div>
+                {canEdit ? (
+                  <input
+                    type="range" min="0" max="100" step="5" className="tp-progress-range"
+                    value={progress} onChange={e => changeProgress(e.target.value)}
+                    style={{ '--pct': `${progress}%`, '--fill': progress >= 100 ? 'var(--accent-green)' : 'var(--primary)' }}
+                    aria-label="Progress" aria-valuetext={`${progress}%`}
+                  />
+                ) : (
+                  <div className="tp-bar"><i style={{ width: `${progress}%`, background: progress >= 100 ? 'var(--accent-green)' : 'var(--primary)' }} /></div>
+                )}
                 <b>{progress}%</b>
               </div>
+              <p className="tp-progress-note">
+                {manualProgress !== null
+                  ? <>Set manually{canEdit && <> · <button type="button" className="tp-linkbtn" onClick={resetProgress}>Use auto ({autoProgress}%)</button></>}</>
+                  : <>Auto: {subtasks.length ? 'from subtasks done' : task.estimatedHours > 0 ? 'from hours logged vs. estimate' : 'from status'}{canEdit && ' · drag to set it yourself'}</>}
+              </p>
 
               <div className="tp-blocks" style={{ opacity: canEdit ? 1 : 0.85 }}>
                 {blocks.map(b => {

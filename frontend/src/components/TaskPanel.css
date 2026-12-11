@@ -63,10 +63,19 @@
 .tp-tabpanel { padding-top: 14px; }
 
 /* Progress */
-.tp-progress { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 0.78rem; color: var(--text-secondary); }
+.tp-progress { display: grid; grid-template-columns: auto 1fr 38px; align-items: center; gap: 10px; margin-bottom: 2px; font-size: 0.78rem; color: var(--text-secondary); }
 .tp-bar { height: 6px; background: var(--bg-hover); border-radius: 100px; overflow: hidden; }
 .tp-bar i { display: block; height: 100%; border-radius: 100px; transition: width 0.3s; }
-.tp-progress b { color: var(--text); font-variant-numeric: tabular-nums; }
+.tp-progress b { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+.tp-progress-note { margin: 0 0 14px; font-size: 0.74rem; color: var(--text-muted); padding-left: 64px; }
+.tp-linkbtn { background: none; border: none; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
+.tp-linkbtn:hover { text-decoration: underline; }
+/* Progress slider: looks like the bar, with a thumb */
+.tp-progress-range { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 8px 0; border-radius: 100px; cursor: pointer;
+  background: linear-gradient(to right, var(--fill) 0 var(--pct), var(--bg-hover) var(--pct) 100%); }
+.tp-progress-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--fill); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+.tp-progress-range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--fill); }
+.tp-progress-range:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 
 /* Description blocks */
 .tp-blocks { display: flex; flex-direction: column; }

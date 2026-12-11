@@ -541,6 +541,7 @@ export default function TasksPage() {
 
   // Progress: subtasks done → hours used → a sensible status default
   const taskProgress = (t) => {
+    if (t.progress !== null && t.progress !== undefined) return t.progress; // set manually with the slider
     const subs = tasks.filter(x => x.parentId === t.id);
     if (subs.length) return Math.round((100 * subs.filter(s => s.status === 'Completed').length) / subs.length);
     if (t.estimatedHours > 0) return Math.min(100, Math.round((100 * (t.actualHours || 0)) / t.estimatedHours));

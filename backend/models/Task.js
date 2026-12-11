@@ -52,6 +52,9 @@ const taskSchema = new mongoose.Schema({
   notionSprintId: { type: String },
   estimatedHours: { type: Number, default: 0 },
   actualHours:    { type: Number, default: 0 },
+  // Manual progress (0–100) set with the slider; null = calculated automatically
+  // (subtasks done → actual/estimated hours → status).
+  progress:       { type: Number, min: 0, max: 100, default: null },
   taskType:       { type: [String], default: [] }, // doubles as the task's tags
   comments:       [commentSchema],
   updatedBy:      { type: String },

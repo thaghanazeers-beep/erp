@@ -843,8 +843,10 @@ async function teamForProject(projectId) {
 const TASK_FIELDS = [
   'id', 'title', 'description', 'status', 'priority', 'assignee', 'dueDate', 'startDate',
   'projectId', 'sprintId', 'pageId', 'parentId', 'estimatedHours', 'actualHours',
-  'taskType', 'customProperties', 'attachments', 'teamspaceId',
+  'taskType', 'customProperties', 'attachments', 'teamspaceId', 'progress',
 ];
+// Manual progress: '' / null clears it (back to automatic); numbers are clamped to 0–100.
+const normProgress = (v) => (v === null || v === '' || v === undefined || Number.isNaN(Number(v)) ? null : Math.max(0, Math.min(100, Math.round(Number(v)))));
 const MAX_TASK_LIMIT = 5000;
 
 app.get('/api/tasks', async (req, res) => {
@@ -963,6 +965,7 @@ app.post('/api/tasks', async (req, res) => {
   try {
     const data = pick(req.body, TASK_FIELDS);
     if (!data.id) data.id = `task_${crypto.randomUUID()}`;
+    if ('progress' in data) data.progress = normProgress(data.progress);
     // A task belongs to its project's team; otherwise to the team it was created in.
     const team = await teamForProject(data.projectId);
     data.teamspaceId = team !== undefined ? team : (data.teamspaceId || null);
@@ -984,6 +987,7 @@ app.post('/api/tasks', async (req, res) => {
 app.put('/api/tasks/:id', async (req, res) => {
   try {
     const updates = { ...pick(req.body, TASK_FIELDS.filter(f => f !== 'id')), updatedBy: req.user.name };
+    if ('progress' in updates) updates.progress = normProgress(updates.progress);
     const actorName = req.user.name;
 
     const oldTask = await Task.findOne({ id: req.params.id });
