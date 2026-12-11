@@ -22,7 +22,9 @@ class WorkflowEngine {
 
   async fire(triggerType, task, context = {}) {
     try {
-      const workflows = await Workflow.find({ enabled: true, 'trigger.type': triggerType });
+      // Workflows run inside their own team only: a task outside any team triggers none.
+      if (!task.teamspaceId) return;
+      const workflows = await Workflow.find({ enabled: true, 'trigger.type': triggerType, teamspaceId: task.teamspaceId });
       for (const workflow of workflows) {
         try {
           if (!this._matchTriggerConfig(workflow.trigger, task, context)) continue;
@@ -128,7 +130,7 @@ class WorkflowEngine {
       id: `task_auto_${Date.now()}`, title: config.title || 'Auto-created subtask',
       description: config.description || '', status: config.status || 'Not Yet Started',
       assignee: config.assignee || task.assignee || '', parentId: task.id,
-      projectId: task.projectId, createdDate: new Date(), customProperties: [], attachments: [],
+      projectId: task.projectId, teamspaceId: task.teamspaceId, createdDate: new Date(), customProperties: [], attachments: [],
     });
     await subtask.save();
   }
@@ -183,7 +185,7 @@ class WorkflowEngine {
       title: config.titlePrefix ? `${config.titlePrefix} ${task.title}` : `Copy of ${task.title}`,
       description: task.description, status: config.status || 'Not Yet Started',
       assignee: config.assignee || task.assignee || '', projectId: config.projectId || task.projectId,
-      dueDate: task.dueDate, createdDate: new Date(), customProperties: [], attachments: [],
+      dueDate: task.dueDate, teamspaceId: task.teamspaceId, createdDate: new Date(), customProperties: [], attachments: [],
     });
     await dupe.save();
   }

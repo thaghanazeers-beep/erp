@@ -156,7 +156,15 @@ async function syncProjects(notion, log, { dryRun = false } = {}) {
       linked += r.modifiedCount;
     }
   }
-  return { projects: projectIds.length, created, adopted, unreachable, linked };
+  // Tasks belong to their project's team: place new/moved tasks in it.
+  let teamed = 0;
+  if (!dryRun) {
+    for (const p of await Project.find({ teamspaceId: { $ne: null } }, '_id teamspaceId').lean()) {
+      const r = await Task.updateMany({ projectId: p._id.toString(), teamspaceId: { $ne: p.teamspaceId } }, { teamspaceId: p.teamspaceId });
+      teamed += r.modifiedCount;
+    }
+  }
+  return { projects: projectIds.length, created, adopted, unreachable, linked, teamed };
 }
 
 // ─── Phase 3: attachments ─────────────────────────────────────────────────────

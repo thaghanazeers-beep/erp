@@ -22,7 +22,9 @@ const teamspaceSchema = new mongoose.Schema({
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   members: [{
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    role: { type: String, enum: ['Admin', 'Member', 'Viewer'], default: 'Member' }
+    // Access level inside this team (see services/teamAccess.js). 'Admin' is the
+    // legacy name for Leader, kept valid so older documents still load.
+    role: { type: String, enum: ['Leader', 'Member', 'Viewer', 'Admin'], default: 'Member' }
   }],
   isPersonal: { type: Boolean, default: false },
   // Task filters an Admin/owner saved as the team-wide default ("Save for

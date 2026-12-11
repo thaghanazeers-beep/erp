@@ -6,7 +6,7 @@ import { useTeamspace } from '../context/TeamspaceContext';
 import NotificationBell from './NotificationBell';
 import NotionSyncButton from './NotionSyncButton';
 import MayvelLogo from './MayvelLogo';
-import { getTeamspaces, createTeamspace } from '../api';
+import { createTeamspace } from '../api';
 import './Layout.css';
 
 export default function Layout({ children, activePage, onNavigate, onToast }) {
@@ -14,9 +14,8 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
   const themeCtx = useTheme();
   const theme = themeCtx?.theme || 'dark';
   const toggleTheme = themeCtx?.toggleTheme || (() => {});
-  const { activeTeamspaceId, setActiveTeamspaceId } = useTeamspace();
-
-  const [teamspaces, setTeamspaces] = useState([]);
+  const { activeTeamspaceId, setActiveTeamspaceId, teamspaces, refreshTeamspaces } = useTeamspace();
+  const isAdmin = user?.role === 'Admin';
   const [expandedTs, setExpandedTs] = useState({});  // { tsId: true/false }
   const [tsMenu, setTsMenu] = useState(null);         // tsId for context menu
   const menuRef = useRef(null);
@@ -24,7 +23,17 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
   const [tsName, setTsName] = useState('');
   const [tsType, setTsType] = useState('org'); // 'org' or 'personal'
 
-  useEffect(() => { fetchTeamspaces(); }, []);
+  // Keep the active team valid (people only see teams they belong to) and
+  // expand just that one — with many teams, expanding all floods the sidebar.
+  useEffect(() => {
+    if (!teamspaces.length) return;
+    const valid = teamspaces.some(t => t._id === activeTeamspaceId);
+    if (activeTeamspaceId && !valid && activeTeamspaceId !== '__personal__') setActiveTeamspaceId(teamspaces[0]._id);
+    else if (!activeTeamspaceId) setActiveTeamspaceId(teamspaces[0]._id);
+  }, [teamspaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (activeTeamspaceId) setExpandedTs(prev => ({ ...prev, [activeTeamspaceId]: true }));
+  }, [activeTeamspaceId]);
 
   // Close context menu on outside click
   useEffect(() => {
@@ -33,21 +42,7 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const fetchTeamspaces = async () => {
-    try {
-      const res = await getTeamspaces();
-      setTeamspaces(res.data);
-      if (res.data.length > 0 && !activeTeamspaceId) {
-        setActiveTeamspaceId(res.data[0]._id);
-      }
-      // Auto-expand active teamspace
-      const exp = {};
-      res.data.forEach(ts => { exp[ts._id] = true; });
-      setExpandedTs(prev => ({ ...exp, ...prev }));
-    } catch (e) {
-      console.error('Failed to load teamspaces', e);
-    }
-  };
+  const fetchTeamspaces = refreshTeamspaces;
 
   const handleCreateTs = async (e) => {
     e.preventDefault();
@@ -85,7 +80,7 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
     { id: 'projects',          label: 'Projects',          icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg> },
     { id: 'tasks',             label: 'Tasks',             icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> },
     { id: 'workflows',         label: 'Workflows',         icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8l4 4-4 4M8 12h8"/></svg> },
-    { id: 'team',              label: 'Team Members',      icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
+    { id: 'ts-members',        label: 'Team Members',      icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
     { id: 'team-settings',     label: 'Team Settings',     icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00-.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82 1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg> },
     { id: 'teamspace-control', label: 'Teamspace Control', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> },
   ];
@@ -132,7 +127,7 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
   const pageTitles = {
     dashboard: 'Dashboard', tasks: 'Tasks', projects: 'Projects', sprints: 'Sprints',
     workflows: 'Workflows', team: 'Team Members', organization: 'Organization',
-    'team-settings': 'Team Settings', 'teamspace-control': 'Teamspace Control', profile: 'Profile',
+    'ts-members': 'Team Members', 'team-settings': 'Team Settings', 'teamspace-control': 'Teamspace Control', profile: 'Profile',
     'erp-kpi': 'KPI Dashboard', timesheet: 'Timesheet', approvals: 'Approvals', 'erp-team': 'Team Dashboard', pnl: 'Profit & Loss', 'erp-reports': 'Reports', 'erp-resources': 'Resources',
   };
 
@@ -156,9 +151,9 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
              ═══════════════════════════════════════════════ */}
           <div className="sidebar-section-row">
             <span className="sidebar-section-label">Teamspaces</span>
-            <button className="sidebar-section-btn" onClick={() => setShowTsModal(true)} title="New Teamspace">
+            {isAdmin && <button className="sidebar-section-btn" onClick={() => setShowTsModal(true)} title="New Teamspace">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
+            </button>}
           </div>
 
           {/* ─── User-created Teamspaces ─── */}
@@ -174,6 +169,7 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
                   <button className="ts-tree-name" onClick={() => { setActiveTeamspaceId(ts._id); setExpandedTs(prev => ({ ...prev, [ts._id]: true })); }}>
                     <span className="ts-tree-icon">{ts.isPersonal ? '👤' : (ts.icon || '🏢')}</span>
                     <span className="ts-tree-label">{ts.name}</span>
+                    {['Leader', 'Viewer'].includes(ts.myLevel) && <span className={`ts-level ts-level-${ts.myLevel.toLowerCase()}`} title={`Your access in this team: ${ts.myLevel}`}>{ts.myLevel}</span>}
                   </button>
                   <button className="ts-tree-menu-btn" onClick={(e) => { e.stopPropagation(); setTsMenu(tsMenu === ts._id ? null : ts._id); }} title="Teamspace options">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
@@ -181,25 +177,25 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
 
                   {tsMenu === ts._id && (
                     <div className="ts-context-menu" ref={menuRef}>
-                      <button onClick={() => { setTsMenu(null); selectTsAndNav(ts._id, 'team'); }}>
+                      <button onClick={() => { setTsMenu(null); selectTsAndNav(ts._id, 'ts-members'); }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
-                        Add members
+                        {['Leader', 'Admin'].includes(ts.myLevel) ? 'Manage members' : 'Members'}
                       </button>
-                      <button onClick={() => { setTsMenu(null); selectTsAndNav(ts._id, 'team-settings'); }}>
+                      {isAdmin && <><button onClick={() => { setTsMenu(null); selectTsAndNav(ts._id, 'team-settings'); }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00-.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82 1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
                         Teamspace settings
                       </button>
                       <button onClick={() => { setTsMenu(null); selectTsAndNav(ts._id, 'teamspace-control'); }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
                         Teamspace control
-                      </button>
+                      </button></>}
                     </div>
                   )}
                 </div>
 
                 {isOpen && (
                   <div className="ts-tree-children">
-                    {tsChildItems.map(item => (
+                    {tsChildItems.filter(item => isAdmin || !['team-settings', 'teamspace-control'].includes(item.id)).map(item => (
                       <button
                         key={item.id}
                         className={`sidebar-link sidebar-link-child ${isTsChildActive(ts._id, item.id) ? 'active' : ''}`}

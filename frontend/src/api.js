@@ -105,7 +105,8 @@ export const markAllNotificationsRead = (userName) => API.post('/notifications/m
 export const deleteNotification = (id) => API.delete(`/notifications/${id}`);
 
 // Workflows
-export const getWorkflows = () => API.get('/workflows');
+// Workflows belong to one team (teamspace) and run only on its tasks.
+export const getWorkflows = (tsId) => API.get('/workflows' + (tsId ? `?teamspaceId=${tsId}` : ''));
 export const createWorkflow = (wf) => API.post('/workflows', wf);
 export const updateWorkflow = (id, wf) => API.put(`/workflows/${id}`, wf);
 export const deleteWorkflow = (id) => API.delete(`/workflows/${id}`);
@@ -120,6 +121,8 @@ export const getTeamspaces = () => API.get('/teamspaces');
 export const createTeamspace = (data) => API.post('/teamspaces', data);
 export const updateTeamspace = (id, data) => API.put(`/teamspaces/${id}`, data);
 export const deleteTeamspace = (id) => API.delete(`/teamspaces/${id}`);
+// Team members + access level: [{ userId, role: 'Leader' | 'Member' | 'Viewer' }] (Leader/Admin only)
+export const updateTeamspaceMembers = (id, members) => API.put(`/teamspaces/${id}/members`, { members });
 // Shared task views (Notion-style) — any member of the teamspace may edit
 export const updateTeamspaceViews = (id, views) => API.put(`/teamspaces/${id}/views`, { views });
 

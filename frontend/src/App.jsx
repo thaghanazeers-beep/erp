@@ -13,6 +13,7 @@ import ProfilePage from './pages/ProfilePage';
 import OrgChartPage from './pages/OrgChartPage';
 import TeamSettingsPage from './pages/TeamSettingsPage';
 import TeamspaceControlPage from './pages/TeamspaceControlPage';
+import TeamspaceMembersPage from './pages/TeamspaceMembersPage';
 import Layout from './components/Layout';
 import ErpTimesheetPage from './pages/erp/ErpTimesheetPage';
 import ErpApprovalsPage from './pages/erp/ErpApprovalsPage';
@@ -22,7 +23,7 @@ import ErpReportsPage from './pages/erp/ErpReportsPage';
 import ErpResourcesPage from './pages/erp/ErpResourcesPage';
 import ErpKpiPage from './pages/erp/ErpKpiPage';
 
-const PAGES = ['dashboard', 'tasks', 'projects', 'sprints', 'workflows', 'team', 'organization', 'team-settings', 'teamspace-control', 'profile', 'timesheet', 'approvals', 'erp-team', 'pnl', 'erp-reports', 'erp-resources', 'erp-kpi'];
+const PAGES = ['dashboard', 'tasks', 'projects', 'sprints', 'workflows', 'team', 'ts-members', 'organization', 'team-settings', 'teamspace-control', 'profile', 'timesheet', 'approvals', 'erp-team', 'pnl', 'erp-reports', 'erp-resources', 'erp-kpi'];
 const pageFromHash = () => {
   const p = window.location.hash.replace(/^#\/?/, '');
   return PAGES.includes(p) ? p : 'dashboard';
@@ -73,6 +74,7 @@ function AppContent() {
         {activePage === 'sprints'   && <SprintsPage />}
         {activePage === 'workflows' && <WorkflowsPage />}
         {activePage === 'team'              && <TeamPage />}
+        {activePage === 'ts-members'        && <TeamspaceMembersPage />}
         {activePage === 'organization'       && <OrgChartPage />}
         {activePage === 'team-settings'      && <TeamSettingsPage />}
         {activePage === 'teamspace-control'  && <TeamspaceControlPage />}

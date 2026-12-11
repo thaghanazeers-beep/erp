@@ -25,6 +25,7 @@ const { requireAuth, requireAdmin, issueToken } = require('./middleware/auth');
 const microsoftAuth = require('./services/microsoftAuth');
 const fileStore = require('./services/storage'); // S3-compatible bucket, or disk fallback
 const notionFiles = require('./services/notionFiles'); // mirror in-app uploads to the Notion page
+const access = require('./services/teamAccess'); // team (teamspace) membership: see / edit / approve rules
 
 if (!process.env.JWT_SECRET) {
   console.error('FATAL: JWT_SECRET is not set in .env — refusing to start.');
@@ -405,18 +406,27 @@ app.post('/api/notion/sync', async (req, res) => {
 });
 
 // ==================== TEAMSPACE ROUTES ====================
-const TEAMSPACE_FIELDS = ['name', 'description', 'icon', 'members', 'isPersonal', 'defaultTaskFilters'];
+// `members` is changed only through PUT /api/teamspaces/:id/members (Leader/Admin).
+const TEAMSPACE_FIELDS = ['name', 'description', 'icon', 'isPersonal', 'defaultTaskFilters'];
 
 app.get('/api/teamspaces', async (req, res) => {
   try {
-    const teamspaces = await Teamspace.find().populate('members.userId', 'name email profilePictureUrl').sort('-createdAt');
-    res.json(teamspaces);
+    // Admins see every team; everyone else only the teams they belong to.
+    // Each team carries `myLevel` (Leader / Member / Viewer) for the caller.
+    const teams = await access.myTeams(req.user);
+    const filter = access.isAdmin(req.user) ? {} : { _id: { $in: [...teams.keys()] } };
+    const teamspaces = await Teamspace.find(filter).populate('members.userId', 'name email profilePictureUrl').sort('name');
+    res.json(teamspaces.map(ts => ({
+      ...ts.toObject(),
+      members: ts.members.map(m => ({ ...m.toObject(), role: access.normLevel(m.role) })),
+      myLevel: teams.get(String(ts._id)) || (access.isAdmin(req.user) ? 'Admin' : null),
+    })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/teamspaces', async (req, res) => {
+app.post('/api/teamspaces', requireAdmin, async (req, res) => {
   try {
     const { name, description, icon, isPersonal } = pick(req.body, TEAMSPACE_FIELDS);
     const ownerId = req.user._id; // owner is always the authenticated caller
@@ -424,7 +434,7 @@ app.post('/api/teamspaces', async (req, res) => {
       name, description, icon,
       ownerId,
       isPersonal: !!isPersonal,
-      members: [{ userId: ownerId, role: 'Admin' }],
+      members: [{ userId: ownerId, role: 'Leader' }],
     });
     await ts.save();
     res.status(201).json(ts);
@@ -437,12 +447,42 @@ app.put('/api/teamspaces/:id', async (req, res) => {
   try {
     const ts = await Teamspace.findById(req.params.id);
     if (!ts) return res.status(404).json({ message: 'Teamspace not found' });
-    const isOwner = ts.ownerId && ts.ownerId.toString() === req.user._id.toString();
-    if (!isOwner && req.user.role !== 'Admin') {
-      return res.status(403).json({ message: 'Only the owner or an Admin can edit this teamspace' });
+    if (!(await access.isLeaderOf(req.user, ts._id))) {
+      return res.status(403).json({ message: 'Only a team Leader or an Admin can edit this team' });
     }
     Object.assign(ts, pick(req.body, TEAMSPACE_FIELDS));
     await ts.save();
+    res.json(ts);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Replace a team's member list: [{ userId, role: 'Leader' | 'Member' | 'Viewer' }].
+// Team Leaders and Admins only. A Leader cannot leave the team without a Leader.
+app.put('/api/teamspaces/:id/members', async (req, res) => {
+  try {
+    const ts = await Teamspace.findById(req.params.id);
+    if (!ts) return res.status(404).json({ message: 'Teamspace not found' });
+    if (!(await access.isLeaderOf(req.user, ts._id))) {
+      return res.status(403).json({ message: 'Only a team Leader or an Admin can change team members' });
+    }
+    if (!Array.isArray(req.body.members)) return res.status(400).json({ message: 'members must be an array' });
+    const seen = new Set(); const members = [];
+    for (const m of req.body.members) {
+      const userId = String(m?.userId?._id || m?.userId || '');
+      if (!mongoose.isValidObjectId(userId) || seen.has(userId)) continue;
+      if (!access.LEVELS.includes(m.role)) return res.status(400).json({ message: `Invalid access level "${m.role}"` });
+      seen.add(userId); members.push({ userId, role: m.role });
+    }
+    const found = await User.countDocuments({ _id: { $in: members.map(m => m.userId) } });
+    if (found !== members.length) return res.status(400).json({ message: 'Some people were not found' });
+    if (!access.isAdmin(req.user) && !members.some(m => m.role === 'Leader')) {
+      return res.status(400).json({ message: 'A team needs at least one Leader' });
+    }
+    ts.members = members;
+    await ts.save();
+    await ts.populate('members.userId', 'name email profilePictureUrl');
     res.json(ts);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -732,16 +772,12 @@ const PROJECT_FIELDS = ['name', 'description', 'color', 'icon', 'teamspaceId', '
 
 app.get('/api/projects', async (req, res) => {
   try {
-    const filter = {};
+    const parts = [];
     const tsId = str(req.query.teamspaceId);
-    if (tsId) {
-      filter.$or = [
-        { teamspaceId: tsId },
-        { teamspaceId: { $exists: false } },
-        { teamspaceId: null }
-      ];
-    }
-    const projects = await Project.find(filter).sort({ createdDate: -1 });
+    if (tsId) parts.push({ $or: [{ teamspaceId: tsId }, { teamspaceId: null }] });
+    const scope = await access.projectScope(req.user);
+    if (scope) parts.push(scope);
+    const projects = await Project.find(parts.length ? { $and: parts } : {}).sort({ createdDate: -1 });
     // Single aggregation for counts (was N+1)
     const counts = await Task.aggregate([
       { $match: { projectId: { $in: projects.map(p => p._id.toString()) } } },
@@ -766,8 +802,16 @@ app.post('/api/projects', async (req, res) => {
 
 app.put('/api/projects/:id', async (req, res) => {
   try {
-    const project = await Project.findByIdAndUpdate(req.params.id, pick(req.body, PROJECT_FIELDS), { new: true, runValidators: true });
-    if (!project) return res.status(404).json({ message: 'Project not found' });
+    const updates = pick(req.body, PROJECT_FIELDS);
+    // Moving a project to another team moves its tasks with it — Admin only.
+    if ('teamspaceId' in updates && !access.isAdmin(req.user)) delete updates.teamspaceId;
+    if (updates.teamspaceId === '') updates.teamspaceId = null;
+    const before = await Project.findById(req.params.id, 'teamspaceId');
+    if (!before) return res.status(404).json({ message: 'Project not found' });
+    const project = await Project.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
+    if ('teamspaceId' in updates && String(before.teamspaceId || '') !== String(project.teamspaceId || '')) {
+      await Task.updateMany({ projectId: project._id.toString() }, { teamspaceId: project.teamspaceId || null });
+    }
     res.json(project);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -783,6 +827,14 @@ app.delete('/api/projects/:id', requireAdmin, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// Team of a project: its teamspaceId (or null), or undefined when the task has
+// no project / the project has no team — then the task keeps its own team.
+async function teamForProject(projectId) {
+  if (!projectId || !mongoose.isValidObjectId(projectId)) return undefined;
+  const p = await Project.findById(projectId, 'teamspaceId').lean();
+  return p?.teamspaceId ? p.teamspaceId : undefined;
+}
 
 // ==================== TASK ROUTES ====================
 const TASK_FIELDS = [
@@ -803,13 +855,13 @@ app.get('/api/tasks', async (req, res) => {
     if (str(priority))  filter.priority = priority;
     if (str(sprintId))  filter.sprintId = sprintId;
     if (str(teamspaceId)) {
-      filter.$or = [
-        { teamspaceId: teamspaceId },
-        { teamspaceId: { $exists: false } },
-        { teamspaceId: null }
-      ];
+      if (!mongoose.isValidObjectId(teamspaceId)) return res.json([]);
+      filter.teamspaceId = teamspaceId;
     }
     if (str(search))    filter.title = { $regex: escapeRegex(search), $options: 'i' };
+    // People see only the tasks of their teams (plus their own tasks without a team).
+    const scope = await access.taskScope(req.user);
+    if (scope) Object.assign(filter, { $and: [scope] });
 
     const lim = Math.min(parseInt(limit) || MAX_TASK_LIMIT, MAX_TASK_LIMIT);
     const query = Task.find(filter).sort({ createdDate: -1 }).limit(lim);
@@ -851,7 +903,7 @@ app.post('/api/tasks/:id/comments', async (req, res) => {
     if (!text) return res.status(400).json({ message: 'Comment text is required' });
     if (text.length > 5000) return res.status(400).json({ message: 'Comment is too long (max 5000 characters)' });
     const task = await Task.findOne({ id: req.params.id });
-    if (!task) return res.status(404).json({ message: 'Task not found' });
+    if (!task || !(await access.canSeeTask(req.user, task))) return res.status(404).json({ message: 'Task not found' });
     task.comments.push({ id: `c_${crypto.randomUUID()}`, author: req.user.name, text, createdAt: new Date(), reactions: [] });
     await task.save();
     notifyCommentTargets(task, req.user.name, text);
@@ -867,7 +919,7 @@ app.post('/api/tasks/:id/comments/:cid/react', async (req, res) => {
     const emoji = String(req.body?.emoji || '').slice(0, 8);
     if (!emoji) return res.status(400).json({ message: 'emoji is required' });
     const task = await Task.findOne({ id: req.params.id });
-    if (!task) return res.status(404).json({ message: 'Task not found' });
+    if (!task || !(await access.canSeeTask(req.user, task))) return res.status(404).json({ message: 'Task not found' });
     const comment = task.comments.find(c => c.id === req.params.cid);
     if (!comment) return res.status(404).json({ message: 'Comment not found' });
     const existing = comment.reactions.find(r => r.emoji === emoji);
@@ -889,7 +941,7 @@ app.post('/api/tasks/:id/comments/:cid/react', async (req, res) => {
 app.delete('/api/tasks/:id/comments/:cid', async (req, res) => {
   try {
     const task = await Task.findOne({ id: req.params.id });
-    if (!task) return res.status(404).json({ message: 'Task not found' });
+    if (!task || !(await access.canSeeTask(req.user, task))) return res.status(404).json({ message: 'Task not found' });
     const comment = task.comments.find(c => c.id === req.params.cid);
     if (!comment) return res.status(404).json({ message: 'Comment not found' });
     const isAdmin = req.user.role === 'Admin' || req.user.role === 'Team Owner';
@@ -908,6 +960,14 @@ app.post('/api/tasks', async (req, res) => {
   try {
     const data = pick(req.body, TASK_FIELDS);
     if (!data.id) data.id = `task_${crypto.randomUUID()}`;
+    // A task belongs to its project's team; otherwise to the team it was created in.
+    const team = await teamForProject(data.projectId);
+    data.teamspaceId = team !== undefined ? team : (data.teamspaceId || null);
+    if (data.teamspaceId && !(await access.canContribute(req.user, data.teamspaceId))) {
+      return res.status(403).json({ message: 'You can only create tasks in teams where you are a Leader or Member' });
+    }
+    if (!data.teamspaceId && !access.isAdmin(req.user) && !data.assignee) data.assignee = req.user.name; // keep it visible to its creator
+    if (data.status === 'Completed' && !(await access.canApprove(req.user, data))) data.status = 'In Review';
     const task = new Task({ ...data, updatedBy: req.user.name });
     await task.save();
     // Fire workflow trigger (no broadcast notification for create)
@@ -924,12 +984,39 @@ app.put('/api/tasks/:id', async (req, res) => {
     const actorName = req.user.name;
 
     const oldTask = await Task.findOne({ id: req.params.id });
-    if (!oldTask) return res.status(404).json({ message: 'Task not found' });
+    if (!oldTask || !(await access.canSeeTask(req.user, oldTask))) return res.status(404).json({ message: 'Task not found' });
+    if (!(await access.canEditTask(req.user, oldTask))) {
+      return res.status(403).json({ message: 'You do not have edit access to this task' });
+    }
 
-    // A Member cannot approve their own task that is in review
-    if (updates.status === 'Completed' && oldTask.status === 'In Review'
-        && req.user.role === 'Member' && oldTask.assignee === req.user.name) {
-      return res.status(403).json({ message: 'Only an Admin or Team Owner can approve a task in review' });
+    // Team placement: a task follows its project's team; moving it to another
+    // team needs Leader/Member access there.
+    if ('projectId' in updates && updates.projectId !== oldTask.projectId) {
+      const team = await teamForProject(updates.projectId);
+      if (team !== undefined) updates.teamspaceId = team;
+    }
+    if ('teamspaceId' in updates) {
+      updates.teamspaceId = updates.teamspaceId || null;
+      if (String(updates.teamspaceId || '') === String(oldTask.teamspaceId || '')) delete updates.teamspaceId;
+      else if (updates.teamspaceId && !(await access.canContribute(req.user, updates.teamspaceId))) {
+        return res.status(403).json({ message: 'You can only move tasks into teams where you are a Leader or Member' });
+      }
+    }
+
+    // Review: only an approver (team Leader who is not the assignee, or an Admin)
+    // completes or rejects a task. Anyone else marking it Completed submits it
+    // for review instead.
+    const reviewNote = String(req.body.reviewNote || '').trim().slice(0, 2000);
+    if (updates.status && updates.status !== oldTask.status) {
+      const approver = await access.canApprove(req.user, { ...oldTask.toObject(), ...updates });
+      if (updates.status === 'Completed' && !approver) updates.status = oldTask.status === 'In Review' ? undefined : 'In Review';
+      if (updates.status === 'Rejected' && !approver) {
+        return res.status(403).json({ message: 'Only a team Leader (not the assignee) or an Admin can reject a task' });
+      }
+      if (!updates.status) delete updates.status;
+    }
+    if (updates.status === 'Rejected' && reviewNote) {
+      updates.$push = { comments: { id: `c_${crypto.randomUUID()}`, author: actorName, text: `Rejected — please redo: ${reviewNote}`, createdAt: new Date(), reactions: [] } };
     }
 
     // Completion stamp for the employee KPI dashboard (on-time delivery).
@@ -955,17 +1042,16 @@ app.put('/api/tasks/:id', async (req, res) => {
       if (updates.status && oldTask.status !== updates.status) {
         const ctx = { fromStatus: oldTask.status, toStatus: updates.status };
 
-        // Task submitted for review → notify all Admins
+        // Task submitted for review → notify the team's Leaders (Admins if it has none)
         if (updates.status === 'In Review') {
-          const admins = await User.find({ role: 'Admin', active: { $ne: false } }, 'name');
-          for (const admin of admins) {
+          for (const reviewer of await access.reviewersFor(task)) {
             createNotification({
               type: 'review_requested',
               title: 'Review Requested',
               message: `"${task.title}" submitted for review by ${task.assignee || 'a team member'}`,
               taskId: task.id,
               taskTitle: task.title,
-              userId: admin.name,
+              userId: reviewer,
               actorName: task.assignee || actorName,
             });
           }
@@ -992,7 +1078,7 @@ app.put('/api/tasks/:id', async (req, res) => {
             createNotification({
               type: 'task_rejected',
               title: 'Task Rejected ❌',
-              message: `"${task.title}" was rejected by ${actorName}. Please rework.`,
+              message: `"${task.title}" was rejected by ${actorName}. Please redo it.${reviewNote ? ` Reason: ${reviewNote}` : ''}`,
               taskId: task.id,
               taskTitle: task.title,
               userId: task.assignee,
@@ -1032,6 +1118,9 @@ app.put('/api/tasks/:id', async (req, res) => {
 
 app.delete('/api/tasks/:id', async (req, res) => {
   try {
+    const task = await Task.findOne({ id: req.params.id });
+    if (!task || !(await access.canSeeTask(req.user, task))) return res.status(404).json({ message: 'Task not found' });
+    if (!(await access.canEditTask(req.user, task))) return res.status(403).json({ message: 'You do not have access to delete this task' });
     await Task.findOneAndDelete({ id: req.params.id });
     res.json({ success: true });
   } catch (err) {
@@ -1045,7 +1134,8 @@ app.delete('/api/tasks/:id', async (req, res) => {
 app.post('/api/tasks/:id/attachments', attachmentUpload.array('attachments', 10), async (req, res) => {
   try {
     const task = await Task.findOne({ id: req.params.id });
-    if (!task) return res.status(404).json({ message: 'Task not found' });
+    if (!task || !(await access.canSeeTask(req.user, task))) return res.status(404).json({ message: 'Task not found' });
+    if (!(await access.canEditTask(req.user, task))) return res.status(403).json({ message: 'You do not have edit access to this task' });
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
         message: 'No valid files uploaded (allowed: pdf, office docs, csv, txt, md, zip, images, mp4/mov, json; max 10MB each)',
@@ -1200,21 +1290,45 @@ app.delete('/api/properties/:id', requireAdmin, async (req, res) => {
   }
 });
 
-// ==================== WORKFLOW ROUTES (writes are Admin-only) ====================
+// ==================== WORKFLOW ROUTES ====================
+// Every workflow belongs to one team and runs only on that team's tasks.
+// Reading: members of the team. Writing: the team's Leaders and Admins.
 const WORKFLOW_FIELDS = ['name', 'description', 'icon', 'color', 'enabled', 'trigger', 'conditions', 'actions'];
+
+async function workflowForLeader(req, res) {
+  const wf = await Workflow.findById(req.params.id);
+  if (!wf) { res.status(404).json({ message: 'Workflow not found' }); return null; }
+  if (!(await access.isLeaderOf(req.user, wf.teamspaceId))) {
+    res.status(403).json({ message: 'Only this team\'s Leaders or an Admin can change its workflows' });
+    return null;
+  }
+  return wf;
+}
 
 app.get('/api/workflows', async (req, res) => {
   try {
-    const workflows = await Workflow.find().sort({ createdDate: -1 });
+    const tsId = str(req.query.teamspaceId);
+    const teams = await access.myTeams(req.user);
+    let filter;
+    if (tsId) {
+      if (!access.isAdmin(req.user) && !teams.has(tsId)) return res.json([]);
+      filter = { teamspaceId: tsId };
+    } else {
+      filter = access.isAdmin(req.user) ? {} : { teamspaceId: { $in: [...teams.keys()] } };
+    }
+    const workflows = await Workflow.find(filter).sort({ createdDate: -1 });
     res.json(workflows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/workflows', requireAdmin, async (req, res) => {
+app.post('/api/workflows', async (req, res) => {
   try {
-    const workflow = new Workflow({ ...pick(req.body, WORKFLOW_FIELDS), createdBy: req.user.name });
+    const teamspaceId = str(req.body.teamspaceId);
+    if (!teamspaceId || !mongoose.isValidObjectId(teamspaceId)) return res.status(400).json({ message: 'Pick a team: workflows run inside one team' });
+    if (!(await access.isLeaderOf(req.user, teamspaceId))) return res.status(403).json({ message: 'Only this team\'s Leaders or an Admin can add workflows' });
+    const workflow = new Workflow({ ...pick(req.body, WORKFLOW_FIELDS), teamspaceId, createdBy: req.user.name });
     await workflow.save();
     res.status(201).json(workflow);
   } catch (err) {
@@ -1222,18 +1336,19 @@ app.post('/api/workflows', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/api/workflows/:id', requireAdmin, async (req, res) => {
+app.put('/api/workflows/:id', async (req, res) => {
   try {
+    if (!(await workflowForLeader(req, res))) return;
     const workflow = await Workflow.findByIdAndUpdate(req.params.id, pick(req.body, WORKFLOW_FIELDS), { new: true, runValidators: true });
-    if (!workflow) return res.status(404).json({ message: 'Workflow not found' });
     res.json(workflow);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/workflows/:id', requireAdmin, async (req, res) => {
+app.delete('/api/workflows/:id', async (req, res) => {
   try {
+    if (!(await workflowForLeader(req, res))) return;
     await Workflow.findByIdAndDelete(req.params.id);
     await WorkflowLog.deleteMany({ workflowId: req.params.id });
     res.json({ success: true });
@@ -1242,10 +1357,10 @@ app.delete('/api/workflows/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/workflows/:id/toggle', requireAdmin, async (req, res) => {
+app.post('/api/workflows/:id/toggle', async (req, res) => {
   try {
-    const wf = await Workflow.findById(req.params.id);
-    if (!wf) return res.status(404).json({ message: 'Workflow not found' });
+    const wf = await workflowForLeader(req, res);
+    if (!wf) return;
     wf.enabled = !wf.enabled;
     await wf.save();
     res.json(wf);
@@ -1274,12 +1389,15 @@ app.get('/api/workflow-logs', async (req, res) => {
   }
 });
 
-app.post('/api/workflows/:id/run', requireAdmin, async (req, res) => {
+app.post('/api/workflows/:id/run', async (req, res) => {
   try {
-    const workflow = await Workflow.findById(req.params.id);
-    if (!workflow) return res.status(404).json({ message: 'Workflow not found' });
+    const workflow = await workflowForLeader(req, res);
+    if (!workflow) return;
     const task = await Task.findOne({ id: str(req.body.taskId) });
     if (!task) return res.status(404).json({ message: 'Task not found' });
+    if (String(task.teamspaceId || '') !== String(workflow.teamspaceId || '')) {
+      return res.status(400).json({ message: 'This workflow only runs on tasks of its own team' });
+    }
     await workflowEngine.fire(workflow.trigger.type, task.toObject());
     res.json({ success: true });
   } catch (err) {
@@ -1329,7 +1447,8 @@ app.get('/api/sprints/:id', async (req, res) => {
   try {
     const sprint = await Sprint.findById(req.params.id);
     if (!sprint) return res.status(404).json({ message: 'Sprint not found' });
-    const tasks = await Task.find({ sprintId: req.params.id }).sort({ createdDate: -1 });
+    const scope = await access.taskScope(req.user);
+    const tasks = await Task.find(scope ? { $and: [{ sprintId: req.params.id }, scope] } : { sprintId: req.params.id }).sort({ createdDate: -1 });
     res.json({ ...sprint.toObject(), tasks });
   } catch (err) {
     res.status(500).json({ error: err.message });

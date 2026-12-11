@@ -154,3 +154,17 @@
   .tp-panel { top: 0; right: 0; bottom: 0; width: 100vw; max-width: 100vw; border-radius: 0; }
   .tp-field { grid-template-columns: 84px 1fr; }
 }
+
+/* ── Review (approve / reject / submit) ── */
+.tp-review { margin: 2px 0 10px 106px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-hover); display: flex; flex-direction: column; gap: 8px; }
+.tp-review-action { border-color: var(--primary); background: var(--primary-tint); }
+.tp-review-rejected { border-color: var(--accent-red); }
+.tp-review-quiet { padding: 0; border: none; background: none; }
+.tp-review-text { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45; }
+.tp-review-text strong { color: var(--text); }
+.tp-review-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.tp-review-reject { color: var(--accent-red); }
+.tp-review-reject-confirm { background: var(--accent-red); border-color: var(--accent-red); }
+.tp-review-form { display: flex; flex-direction: column; gap: 8px; }
+.tp-review-form textarea { resize: vertical; min-height: 64px; }
+@media (max-width: 600px) { .tp-review { margin-left: 0; } }

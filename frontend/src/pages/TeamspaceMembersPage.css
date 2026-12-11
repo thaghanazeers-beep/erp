@@ -1,0 +1,40 @@
+.tsm-page { max-width: 880px; display: flex; flex-direction: column; gap: 20px; }
+.tsm-head { display: flex; align-items: center; gap: 14px; }
+.tsm-icon { width: 44px; height: 44px; border-radius: 10px; background: var(--bg-hover); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0; }
+.tsm-title { font-size: 1.35rem; font-weight: 700; margin: 0; }
+.tsm-muted { color: var(--text-muted); font-size: 0.85rem; margin: 2px 0 0; }
+.tsm-error { color: var(--accent-red); font-size: 0.85rem; margin: 0; }
+
+.tsm-card { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.tsm-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tsm-card-head h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+
+.tsm-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.tsm-add > select:first-child { flex: 1 1 260px; min-width: 0; }
+.tsm-level-select { width: 120px; flex-shrink: 0; }
+
+.tsm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tsm-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.tsm-row:first-child { border-top: none; }
+.tsm-avatar { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex-shrink: 0; }
+.tsm-person { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tsm-name { font-size: 0.9rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsm-email { font-size: 0.78rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsm-you { margin-left: 6px; font-size: 0.7rem; color: var(--text-muted); font-weight: 400; }
+.tsm-remove { width: 28px; height: 28px; flex-shrink: 0; }
+.tsm-empty { color: var(--text-muted); font-size: 0.88rem; margin: 4px 0; }
+
+.tsm-level { font-size: 0.75rem; font-weight: 600; padding: 3px 8px; border-radius: 5px; flex-shrink: 0; }
+.tsm-level-leader { color: var(--primary); background: var(--primary-tint); }
+.tsm-level-member { color: var(--text-secondary); background: var(--bg-hover); }
+.tsm-level-viewer { color: var(--text-muted); background: var(--bg-hover); }
+
+.tsm-legend { margin: 4px 0 0; display: grid; gap: 4px; font-size: 0.78rem; color: var(--text-muted); }
+.tsm-legend div { display: flex; gap: 8px; }
+.tsm-legend dt { font-weight: 600; color: var(--text-secondary); width: 56px; flex-shrink: 0; }
+.tsm-legend dd { margin: 0; }
+
+@media (max-width: 600px) {
+  .tsm-row { flex-wrap: wrap; }
+  .tsm-level-select { width: 100%; }
+}

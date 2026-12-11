@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { getTasks, createTask, updateTask, deleteTask, getTeam, getProjects, getSprints, getTeamspaces, updateTeamspaceViews, getProperties, createProperty, deleteProperty } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { useTeamspace } from '../context/TeamspaceContext';
+import { useTeamspace, useTaskAccess } from '../context/TeamspaceContext';
 import TaskDetailPage from './TaskDetailPage';
 import ViewTabs from '../components/ViewTabs';
 import TaskTable from '../components/TaskTable';
@@ -70,6 +70,8 @@ export default function TasksPage() {
     { id: 'v_timeline', name: 'Timeline', type: 'timeline', filters: null, sorts: [], groupBy: '', hiddenColumns: [] },
   ];
   const isPersonalSpace = !activeTeamspaceId || activeTeamspaceId === '__personal__';
+  // New tasks are created in the active team (none in the Personal space).
+  const newTaskTeam = isPersonalSpace ? null : activeTeamspaceId;
   const tsKey = isPersonalSpace ? 'personal' : activeTeamspaceId;
 
   const [views, setViews] = useState(DEFAULT_VIEWS);
@@ -256,6 +258,7 @@ export default function TasksPage() {
         parentId: null,
         projectId: data.projectId ?? (filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value || null),
         sprintId: data.sprintId ?? (filterRules.find(r => r.field === 'sprint' && r.op === 'is' && r.value)?.value || null),
+        teamspaceId: newTaskTeam,
         estimatedHours: 0,
         actualHours: 0,
       });
@@ -339,6 +342,7 @@ export default function TasksPage() {
         // Pre-fill the project/sprint when a single "is …" filter is active
         projectId: filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value || null,
         sprintId: filterRules.find(r => r.field === 'sprint' && r.op === 'is' && r.value)?.value || null,
+        teamspaceId: newTaskTeam,
         estimatedHours: 0,
         actualHours: 0,
       };
@@ -348,19 +352,8 @@ export default function TasksPage() {
     } catch (err) { console.error(err); }
   };
 
-  const isAdminOrOwner = user?.role === 'Admin' || user?.role === 'Team Owner';
-
-  const canEditTask = (task) => {
-    if (isAdminOrOwner) return true;
-    return task.assignee === user?.name;
-  };
-
-  const canChangeStatusTo = (task, newStatus) => {
-    if (!canEditTask(task)) return false;
-    if (isAdminOrOwner) return true;
-    if (newStatus === 'Completed' || newStatus === 'Rejected') return false;
-    return true;
-  };
+  // Team-based permissions (Leader / Member / Viewer per team; Admin sees all)
+  const { isAdmin: isAdminOrOwner, canEditTask, canChangeStatusTo, canApprove } = useTaskAccess();
 
   const handleStatusChange = async (taskId, newStatus) => {
     const task = tasks.find(t => t.id === taskId);
@@ -1112,6 +1105,7 @@ export default function TasksPage() {
           currentUser={user}
           canEdit={canEditTask(panelTask)}
           canChangeStatusTo={(s) => canChangeStatusTo(panelTask, s)}
+          canApprove={canApprove(panelTask)}
           onClose={() => { setSelectedTask(null); fetchTasks(); }}
           onOpenFull={() => { setFullTask(panelTask); setSelectedTask(null); }}
           onUpdated={fetchTasks}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getWorkflows, createWorkflow, deleteWorkflow, toggleWorkflow, getWorkflowLogs, getTeam, getProjects } from '../api';
+import { getWorkflows, createWorkflow, updateWorkflow, deleteWorkflow, toggleWorkflow, getWorkflowLogs, getTeam, getProjects } from '../api';
+import { useTeamspace, useTaskAccess } from '../context/TeamspaceContext';
 import ViewTabs from '../components/ViewTabs';
 import './WorkflowsPage.css';
 
@@ -42,6 +43,11 @@ const STATUSES = ['Not Yet Started', 'In Progress', 'In Review', 'Completed', 'R
 const WF_COLORS = ['#2383e2','#0d9488','#c14c8a','#d9730d','#2e9e6b','#d44c47','#8a63d2','#b7791f'];
 
 export default function WorkflowsPage() {
+  // Workflows belong to the active team and run only on its tasks; its Leaders (and Admins) manage them.
+  const { activeTeamspaceId, teamspaces } = useTeamspace();
+  const { isLeaderOf } = useTaskAccess();
+  const team_ = teamspaces.find(t => t._id === activeTeamspaceId) || null;
+  const canManage = !!team_ && isLeaderOf(activeTeamspaceId);
   const [workflows, setWorkflows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showBuilder, setShowBuilder] = useState(false);
@@ -82,11 +88,12 @@ export default function WorkflowsPage() {
     setActiveViewId(newId);
   };
 
-  useEffect(() => { fetchAll(); }, []);
+  useEffect(() => { fetchAll(); }, [activeTeamspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchAll = async () => {
+    if (!team_) { setWorkflows([]); setLoading(false); return; }
     try {
-      const [wRes, tRes, pRes] = await Promise.all([getWorkflows(), getTeam(), getProjects()]);
+      const [wRes, tRes, pRes] = await Promise.all([getWorkflows(activeTeamspaceId), getTeam(), getProjects(activeTeamspaceId)]);
       setWorkflows(wRes.data);
       setTeam(tRes.data);
       setProjects(pRes.data);
@@ -122,6 +129,7 @@ export default function WorkflowsPage() {
         trigger: { type: wfTrigger, config: wfTriggerConfig },
         conditions: wfConditions,
         actions: wfActions.map((a, i) => ({ ...a, order: i })),
+        teamspaceId: activeTeamspaceId,
       };
 
       if (editingWfId) {
@@ -136,6 +144,7 @@ export default function WorkflowsPage() {
   };
 
   const handleToggle = async (id) => {
+    if (!canManage) return;
     try { await toggleWorkflow(id); fetchAll(); }
     catch (err) { console.error(err); }
   };
@@ -250,12 +259,15 @@ export default function WorkflowsPage() {
       />
 
       <div className="team-toolbar" style={{ paddingTop: 0 }}>
-        <span className="tasks-count">{workflows.length} workflows</span>
-        <button className="btn btn-primary btn-sm" onClick={openBuilder}>
+        <span className="tasks-count">{workflows.length} workflows{team_ ? ` · run only on ${team_.name} tasks` : ''}</span>
+        {canManage && <button className="btn btn-primary btn-sm" onClick={() => openBuilder()}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           New Workflow
-        </button>
+        </button>}
       </div>
+      {!team_ && <p className="tasks-count" style={{ padding: '8px 0' }}>Workflows belong to a team. Pick a team in the sidebar to see or add its workflows.</p>}
+      {team_ && !canManage && <p className="tasks-count" style={{ padding: '0 0 8px' }}>Only {team_.name}’s Leaders can add or change its workflows.</p>}
+
 
       {viewType === 'grid' && (
         <div className="wf-grid">
@@ -272,7 +284,7 @@ export default function WorkflowsPage() {
                     </div>
                   </div>
                   <label className="wf-toggle">
-                    <input type="checkbox" checked={wf.enabled} onChange={() => handleToggle(wf._id)} />
+                    <input type="checkbox" checked={wf.enabled} disabled={!canManage} onChange={() => handleToggle(wf._id)} />
                     <span className="wf-toggle-slider" />
                   </label>
                 </div>
@@ -288,12 +300,12 @@ export default function WorkflowsPage() {
                     <button className="btn-icon" onClick={() => viewLogs(wf)} title="View logs" style={{ width: 28, height: 28 }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
                     </button>
-                    <button className="btn-icon" onClick={() => openBuilder(wf)} title="Edit" style={{ width: 28, height: 28 }}>
+                    {canManage && <><button className="btn-icon" onClick={() => openBuilder(wf)} title="Edit" style={{ width: 28, height: 28 }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </button>
                     <button className="btn-icon" onClick={() => handleDelete(wf._id)} title="Delete" style={{ width: 28, height: 28 }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3,6 5,6 21,6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                    </button>
+                    </button></>}
                   </div>
                 </div>
               </div>
@@ -327,7 +339,7 @@ export default function WorkflowsPage() {
                     <td>{trigInfo?.label || wf.trigger?.type}</td>
                     <td>
                       <label className="wf-toggle" style={{ transform: 'scale(0.8)', transformOrigin: 'left center' }}>
-                        <input type="checkbox" checked={wf.enabled} onChange={() => handleToggle(wf._id)} />
+                        <input type="checkbox" checked={wf.enabled} disabled={!canManage} onChange={() => handleToggle(wf._id)} />
                         <span className="wf-toggle-slider" />
                       </label>
                     </td>
@@ -337,12 +349,12 @@ export default function WorkflowsPage() {
                         <button className="btn-icon" onClick={() => viewLogs(wf)} title="View logs" style={{ width: 28, height: 28 }}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
                         </button>
-                        <button className="btn-icon" onClick={() => openBuilder(wf)} title="Edit" style={{ width: 28, height: 28 }}>
+                        {canManage && <><button className="btn-icon" onClick={() => openBuilder(wf)} title="Edit" style={{ width: 28, height: 28 }}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                         </button>
                         <button className="btn-icon" onClick={() => handleDelete(wf._id)} title="Delete" style={{ width: 28, height: 28 }}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3,6 5,6 21,6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                        </button>
+                        </button></>}
                       </div>
                     </td>
                   </tr>

@@ -33,6 +33,8 @@ const executionLogSchema = new mongoose.Schema({
 });
 
 const workflowSchema = new mongoose.Schema({
+  // The team this workflow belongs to: it runs only on that team's tasks.
+  teamspaceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Teamspace', index: true },
   name: { type: String, required: true },
   description: { type: String, default: '' },
   icon: { type: String, default: '⚡' },

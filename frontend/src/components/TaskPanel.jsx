@@ -39,7 +39,7 @@ const autoGrow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.h
 export default function TaskPanel({
   task, allTasks = [], teamMembers = [], projects = [], sprints = [],
   statuses = [], priorities = [], priorityColor = {}, currentUser,
-  canEdit, canChangeStatusTo, onClose, onOpenFull, onUpdated, onDeleted,
+  canEdit, canChangeStatusTo, canApprove = false, onClose, onOpenFull, onUpdated, onDeleted,
 }) {
   const [tab, setTab] = useState('description');
   const [title, setTitle] = useState(task.title || '');
@@ -91,6 +91,23 @@ export default function TaskPanel({
   // ── Fields ────────────────────────────────────────────────────────────
   const changeTitle = (v) => { setTitle(v); autoSave({ title: v }); };
   const changeStatus = (v) => { if (!canChangeStatusTo(v)) return; setStatus(v); autoSave({ status: v }); };
+
+  // ── Review: Members submit; a team Leader (not the assignee) or Admin approves / rejects ──
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectNote, setRejectNote] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const review = async (nextStatus, note = '') => {
+    setReviewBusy(true); setReviewError('');
+    try {
+      const res = await updateTask(task.id, { status: nextStatus, reviewNote: note, updatedBy: currentUser?.name });
+      setStatus(res.data?.status || nextStatus);
+      setRejecting(false); setRejectNote('');
+      await onUpdated?.();
+    } catch (err) {
+      setReviewError(err.response?.data?.message || 'Could not update the review. Try again.');
+    } finally { setReviewBusy(false); }
+  };
   const changeAssignee = (name) => { setAssignee(name); setShowPeople(false); autoSave({ assignee: name }); };
   const changeDue = (v) => { setDueDate(v); autoSave({ dueDate: v || null }); };
   const changePriority = (v) => { setPriority(v); autoSave({ priority: v }); };
@@ -304,6 +321,41 @@ export default function TaskPanel({
                 {statuses.map(s => <option key={s} value={s} disabled={!canChangeStatusTo(s)}>{s}</option>)}
               </select>
             </div>
+            {status === 'In Review' && canApprove && (
+              <div className="tp-review tp-review-action">
+                <div className="tp-review-text"><strong>Waiting for your review.</strong> Approve to complete it, or send it back to {task.assignee || 'the assignee'} to redo.</div>
+                {!rejecting ? (
+                  <div className="tp-review-btns">
+                    <button className="btn btn-primary btn-sm" disabled={reviewBusy} onClick={() => review('Completed')}>Approve</button>
+                    <button className="btn btn-ghost btn-sm tp-review-reject" disabled={reviewBusy} onClick={() => setRejecting(true)}>Reject</button>
+                  </div>
+                ) : (
+                  <div className="tp-review-form">
+                    <textarea className="tp-input" rows={3} autoFocus placeholder="What needs to be redone?" value={rejectNote} onChange={e => setRejectNote(e.target.value)} />
+                    <div className="tp-review-btns">
+                      <button className="btn btn-primary btn-sm tp-review-reject-confirm" disabled={reviewBusy || !rejectNote.trim()} onClick={() => review('Rejected', rejectNote.trim())}>Send back to redo</button>
+                      <button className="btn btn-ghost btn-sm" disabled={reviewBusy} onClick={() => { setRejecting(false); setRejectNote(''); }}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+                {reviewError && <p className="tp-error">{reviewError}</p>}
+              </div>
+            )}
+            {status === 'In Review' && !canApprove && (
+              <div className="tp-review"><div className="tp-review-text">Submitted for review. A team leader will approve it or send it back.</div></div>
+            )}
+            {status === 'Rejected' && (
+              <div className="tp-review tp-review-rejected">
+                <div className="tp-review-text">Sent back to redo{canEdit ? ' — see Discussion for the reason, then submit it again.' : '.'}</div>
+                {canEdit && !canApprove && <div className="tp-review-btns"><button className="btn btn-ghost btn-sm" disabled={reviewBusy} onClick={() => review('In Review')}>Submit for review</button></div>}
+              </div>
+            )}
+            {canEdit && !canApprove && ['Not Yet Started', 'In Progress'].includes(status) && (
+              <div className="tp-review tp-review-quiet">
+                <div className="tp-review-btns"><button className="btn btn-ghost btn-sm" disabled={reviewBusy} onClick={() => review('In Review')}>Submit for review</button></div>
+                {reviewError && <p className="tp-error">{reviewError}</p>}
+              </div>
+            )}
             <div className="tp-field">
               <span className="tp-label">Tags</span>
               <div className="tp-tags">

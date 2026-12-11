@@ -336,3 +336,8 @@
 /* external link marker on sidebar items (ERP portal) */
 a.sidebar-link { text-decoration: none; }
 .sidebar-ext { margin-left: auto; color: var(--text-muted); opacity: 0.7; }
+
+/* Access level next to a team name (Leader / Viewer; Member is the default, not shown) */
+.ts-level { margin-left: auto; flex-shrink: 0; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; }
+.ts-level-leader { color: var(--primary); background: var(--primary-tint); }
+.ts-level-viewer { color: var(--text-muted); background: var(--bg-hover); }

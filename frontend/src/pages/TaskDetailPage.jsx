@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import Avatar from '../components/Avatar';
 import { updateTask, getTeam, createTask, deleteTask, getTasks, getProjects, getSprints, uploadTaskAttachments, downloadAttachmentBlob } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useTaskAccess } from '../context/TeamspaceContext';
 import FileTypeIcon from '../components/FileTypeIcon';
 import FilePreviewModal from '../components/FilePreviewModal';
 import './TaskDetailPage.css';
@@ -79,16 +80,11 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
     }, 800);
   };
 
-  const isAdminOrOwner = currentUser?.role === 'Admin' || currentUser?.role === 'Team Owner';
+  // Team-based permissions, same rules as the task panel (Leader / Member / Viewer)
+  const access = useTaskAccess();
   const isAssignee = currentUser?.name === assignee || !assignee;
-  const canEdit = isAdminOrOwner || isAssignee;
-
-  const canChangeStatusTo = (newStatus) => {
-    if (!canEdit) return false;
-    if (isAdminOrOwner) return true;
-    if (newStatus === 'Completed' || newStatus === 'Rejected') return false;
-    return true;
-  };
+  const canEdit = access.canEditTask(task);
+  const canChangeStatusTo = (newStatus) => access.canChangeStatusTo(task, newStatus);
 
   const handleTitleChange = (v) => { if (!canEdit) return; setTitle(v); autoSave({ title: v }); };
   const handleStatusChange = (v) => { if (!canChangeStatusTo(v)) return; setStatus(v); autoSave({ status: v }); };
