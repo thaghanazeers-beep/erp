@@ -98,14 +98,32 @@ export default function TasksPage() {
       return next;
     });
   };
+  // Filters are shared by every view of the space: a filter set in Table also
+  // applies in Board, Kanban, List, Calendar and Timeline. (Sort, grouping and
+  // columns stay per view.)
+  const patchAllViewsFilters = (filters) => {
+    setViews(prev => {
+      const next = prev.map(v => ({ ...v, filters }));
+      persistViews(next);
+      return next;
+    });
+  };
 
   // Load views whenever the teamspace changes
   useEffect(() => {
     const rememberedId = localStorage.getItem(`tasks_active_view_${tsKey}`);
     const finish = (loaded) => {
-      const vs = loaded && loaded.length ? loaded : DEFAULT_VIEWS;
+      let vs = loaded && loaded.length ? loaded : DEFAULT_VIEWS;
+      const activeId = vs.some(v => v.id === rememberedId) ? rememberedId : vs[0].id;
+      // Older saves kept a separate filter per view: unify them on the filter of
+      // the view the person was last looking at, so every view shows the same tasks.
+      const shared = vs.find(v => v.id === activeId)?.filters || null;
+      if (vs.some(v => JSON.stringify(v.filters || null) !== JSON.stringify(shared))) {
+        vs = vs.map(v => ({ ...v, filters: shared }));
+        persistViews(vs);
+      }
       setViews(vs);
-      setActiveViewId(vs.some(v => v.id === rememberedId) ? rememberedId : vs[0].id);
+      setActiveViewId(activeId);
     };
     if (isPersonalSpace) {
       try { finish(JSON.parse(localStorage.getItem('tasks_views_personal'))); } catch { finish(null); }
@@ -217,7 +235,7 @@ export default function TasksPage() {
     }
   };
 
-  // ── Notion-style rule filters — live on the ACTIVE VIEW ──────────────
+  // ── Notion-style rule filters — shared by ALL views of the space ──────────────
   const [openFilter, setOpenFilter] = useState(null); // filter panel open?
   const [openMulti, setOpenMulti] = useState(null);   // rule id with open multi-select
   const [searchQuery, setSearchQuery] = useState(''); // personal, not saved to the view
@@ -225,10 +243,10 @@ export default function TasksPage() {
   const filterConj = activeView.filters?.conjunction || 'and';
   const setFilterRules = (updater) => {
     const rules = typeof updater === 'function' ? updater(filterRules) : updater;
-    patchActiveView({ filters: { conjunction: filterConj, rules } });
+    patchAllViewsFilters({ conjunction: filterConj, rules });
   };
   const setFilterConj = (conjunction) => {
-    patchActiveView({ filters: { conjunction, rules: filterRules } });
+    patchAllViewsFilters({ conjunction, rules: filterRules });
   };
 
   const dragItem = useRef(null);
@@ -572,7 +590,7 @@ export default function TasksPage() {
 
   const handleAddView = (type, label) => {
     const newId = `v${Date.now()}`;
-    const newView = { id: newId, name: label, type, filters: null, sorts: [], groupBy: '', hiddenColumns: [] };
+    const newView = { id: newId, name: label, type, filters: activeView.filters || null, sorts: [], groupBy: '', hiddenColumns: [] };
     applyViews([...views, newView]);
     setActiveViewId(newId);
   };
