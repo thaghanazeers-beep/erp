@@ -186,6 +186,20 @@ h3 { font-size: 1rem; font-weight: 600; }
   box-shadow: 0 0 0 2px var(--primary-glow);
 }
 .input::placeholder { color: var(--text-muted); }
+/* Selects: one chevron with consistent spacing instead of each browser's native
+   arrow (which sits flush against the right edge). Grey works in both themes. */
+select.input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 12px;
+  cursor: pointer;
+}
+select.input:disabled { cursor: default; opacity: 0.7; }
+select.input::-ms-expand { display: none; }
 
 .label {
   display: block;

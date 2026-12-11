@@ -9,9 +9,13 @@
 .tsm-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tsm-card-head h2 { font-size: 1rem; font-weight: 600; margin: 0; }
 
-.tsm-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.tsm-add { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .tsm-add > select:first-child { flex: 1 1 260px; min-width: 0; }
-.tsm-level-select { width: 120px; flex-shrink: 0; }
+.tsm-level-select { width: 130px; flex-shrink: 0; }
+/* Same-width last column in the add row and member rows, so the level selects line up */
+.tsm-end, .tsm-end-btn { width: 64px; flex-shrink: 0; }
+.tsm-end { display: flex; justify-content: center; }
+.tsm-end-btn { justify-content: center; }
 
 .tsm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .tsm-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
@@ -21,7 +25,7 @@
 .tsm-name { font-size: 0.9rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsm-email { font-size: 0.78rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsm-you { margin-left: 6px; font-size: 0.7rem; color: var(--text-muted); font-weight: 400; }
-.tsm-remove { width: 28px; height: 28px; flex-shrink: 0; }
+.tsm-remove { width: 28px; height: 28px; }
 .tsm-empty { color: var(--text-muted); font-size: 0.88rem; margin: 4px 0; }
 
 .tsm-level { font-size: 0.75rem; font-weight: 600; padding: 3px 8px; border-radius: 5px; flex-shrink: 0; }
@@ -36,5 +40,6 @@
 
 @media (max-width: 600px) {
   .tsm-row { flex-wrap: wrap; }
-  .tsm-level-select { width: 100%; }
+  .tsm-add > select:first-child { flex-basis: 100%; }
+  .tsm-add .tsm-level-select { flex: 1; width: auto; }
 }

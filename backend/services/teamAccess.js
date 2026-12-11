@@ -19,19 +19,20 @@ const LEVELS = ['Leader', 'Member', 'Viewer'];
 const isAdmin = (user) => user?.role === 'Admin';
 const idOf = (v) => (v ? String(v._id || v) : '');
 
-// Legacy teamspace member role 'Admin' and the teamspace owner count as Leader.
+// Legacy teamspace member role 'Admin' counts as Leader. Access comes from the
+// member list only: owning a team (the Admin who created it) does not make
+// someone its Leader, so the Admin view switch shows a true member's view.
 const normLevel = (role) => (role === 'Admin' ? 'Leader' : LEVELS.includes(role) ? role : 'Member');
 
 /** Map of teamspaceId → level for this user (cached on req.user for the request). */
 async function myTeams(user) {
   if (user._teams) return user._teams;
   const uid = idOf(user._id);
-  const spaces = await Teamspace.find({ $or: [{ 'members.userId': user._id }, { ownerId: user._id }] }, 'ownerId members').lean();
+  const spaces = await Teamspace.find({ 'members.userId': user._id }, 'members').lean();
   const map = new Map();
   for (const ts of spaces) {
     const m = (ts.members || []).find(x => idOf(x.userId) === uid);
-    const level = idOf(ts.ownerId) === uid ? 'Leader' : normLevel(m?.role);
-    map.set(String(ts._id), level);
+    if (m) map.set(String(ts._id), normLevel(m.role));
   }
   user._teams = map;
   return map;

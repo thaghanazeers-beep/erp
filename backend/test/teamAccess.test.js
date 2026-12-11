@@ -32,8 +32,8 @@ const stub = (rel, exports) => {
 };
 stub('models/Teamspace.js', {
   find: (q) => {
-    const uid = String(q.$or[0]['members.userId']);
-    return lean(teams.filter(t => String(t.ownerId) === uid || t.members.some(m => String(m.userId) === uid)));
+    const uid = String(q['members.userId']);
+    return lean(teams.filter(t => t.members.some(m => String(m.userId) === uid)));
   },
   findById: (id) => lean(teams.find(t => t._id === String(id)) || null),
 });
@@ -46,9 +46,9 @@ const access = require('../services/teamAccess');
 const fresh = (u) => ({ ...u }); // myTeams caches on the user object
 const task = (o) => ({ title: 't', assignee: '', ...o });
 
-test('levels: owner and legacy "Admin" members count as Leader; one person, different level per team', async () => {
+test('levels: legacy "Admin" members count as Leader; owning a team is not membership; different level per team', async () => {
   assert.strictEqual(await access.levelFor(fresh(users.lead2), TEAM_A), 'Leader');
-  assert.strictEqual(await access.levelFor(fresh(users.admin), TEAM_A), 'Leader'); // owner
+  assert.strictEqual(await access.levelFor(fresh(users.admin), TEAM_A), null); // owner but not a member
   const multi = fresh(users.multi);
   assert.strictEqual(await access.levelFor(multi, TEAM_A), 'Leader');
   assert.strictEqual(await access.levelFor(multi, TEAM_B), 'Member');

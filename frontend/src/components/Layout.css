@@ -341,3 +341,16 @@ a.sidebar-link { text-decoration: none; }
 .ts-level { margin-left: auto; flex-shrink: 0; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; }
 .ts-level-leader { color: var(--primary); background: var(--primary-tint); }
 .ts-level-viewer { color: var(--text-muted); background: var(--bg-hover); }
+
+/* ── Admin view switch (Admin accounts only) ── */
+.admin-switch { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-secondary); font-size: 0.82rem; font-weight: 500; cursor: pointer; white-space: nowrap; user-select: none; }
+.admin-switch:hover { background: var(--bg-hover); color: var(--text); }
+.admin-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.admin-switch-track { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--border-light, #c9c7c3); transition: background 0.15s; flex-shrink: 0; }
+.admin-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
+.admin-switch.on { color: var(--primary); border-color: var(--primary); background: var(--primary-tint); }
+.admin-switch.on .admin-switch-track { background: var(--primary); }
+.admin-switch.on .admin-switch-thumb { transform: translateX(12px); }
+.admin-switch input:focus-visible + .admin-switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 768px) { .admin-switch-label { display: none; } }
+@media (prefers-reduced-motion: reduce) { .admin-switch-track, .admin-switch-thumb { transition: none; } }

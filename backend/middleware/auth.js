@@ -17,6 +17,12 @@ async function requireAuth(req, res, next) {
     if (!user || user.active === false) {
       return res.status(401).json({ message: 'Invalid session' });
     }
+    // Admin view switch: an Admin can browse as a regular Member. The header
+    // only downgrades this request in memory; the stored role never changes.
+    if (user.role === 'Admin' && req.headers['x-admin-view'] === 'off') {
+      req.realRole = 'Admin';
+      user.role = 'Member';
+    }
     req.user = user;
     next();
   } catch (err) {

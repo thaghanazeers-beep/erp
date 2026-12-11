@@ -99,7 +99,7 @@ export default function TeamspaceMembersPage() {
             <select className="input tsm-level-select" value={addLevel} onChange={e => setAddLevel(e.target.value)} aria-label="Access level">
               {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
             </select>
-            <button className="btn btn-primary btn-sm" disabled={!addId || busy} onClick={add}>Add</button>
+            <button className="btn btn-primary btn-sm tsm-end-btn" disabled={!addId || busy} onClick={add}>Add</button>
           </div>
         )}
         {members.length === 0 ? (
@@ -121,9 +121,11 @@ export default function TeamspaceMembersPage() {
                   <span className={`tsm-level tsm-level-${m.role.toLowerCase()}`} title={LEVEL_HELP[m.role]}>{m.role}</span>
                 )}
                 {canManage && (
-                  <button className="btn-icon tsm-remove" disabled={busy} onClick={() => remove(m.userId)} title={`Remove ${m.name} from ${team.name}`} aria-label={`Remove ${m.name}`}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                  </button>
+                  <span className="tsm-end">
+                    <button className="btn-icon tsm-remove" disabled={busy} onClick={() => remove(m.userId)} title={`Remove ${m.name} from ${team.name}`} aria-label={`Remove ${m.name} from ${team.name}`}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                  </span>
                 )}
               </li>
             ))}

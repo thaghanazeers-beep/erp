@@ -6,6 +6,8 @@ const API = axios.create({ baseURL: import.meta.env.VITE_API_URL || 'http://127.
 API.interceptors.request.use((config) => {
   const token = localStorage.getItem('mayvel_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Admin view switch (header): when off, the server treats an Admin as a Member
+  if (localStorage.getItem('mayvel_admin_view') === 'off') config.headers['X-Admin-View'] = 'off';
   return config;
 });
 

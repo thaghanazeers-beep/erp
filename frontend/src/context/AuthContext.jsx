@@ -4,7 +4,9 @@ import { getMe } from '../api';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+  // `account` is the real signed-in account; `user` (exposed) is what the app
+  // acts as. With the Admin view switch off, an Admin is shown as a Member.
+  const [account, setUser] = useState(() => {
     const saved = localStorage.getItem('mayvel_user');
     if (!saved) return null;
     try {
@@ -18,14 +20,23 @@ export function AuthProvider({ children }) {
     }
   });
 
+  const [adminView, setAdminViewState] = useState(() => localStorage.getItem('mayvel_admin_view') !== 'off');
+  const isAdminAccount = account?.role === 'Admin';
+  const user = account && isAdminAccount && !adminView ? { ...account, role: 'Member' } : account;
+  const setAdminView = (on) => {
+    if (on) localStorage.removeItem('mayvel_admin_view'); else localStorage.setItem('mayvel_admin_view', 'off');
+    setAdminViewState(on);
+    window.location.reload(); // every page and cache refetches with the new view
+  };
+
   useEffect(() => {
-    if (user) {
-      localStorage.setItem('mayvel_user', JSON.stringify(user));
+    if (account) {
+      localStorage.setItem('mayvel_user', JSON.stringify(account));
     } else {
       localStorage.removeItem('mayvel_user');
       localStorage.removeItem('mayvel_token');
     }
-  }, [user]);
+  }, [account]);
 
   // Refresh the cached profile from the server once per load, so name / role /
   // avatar changes made elsewhere (or by an admin) show up without re-login.
@@ -43,10 +54,10 @@ export function AuthProvider({ children }) {
     setUser(userData);
   };
 
-  const logout = () => setUser(null);
+  const logout = () => { localStorage.removeItem('mayvel_admin_view'); setUser(null); };
 
   return (
-    <AuthContext.Provider value={{ user, loginUser, logout }}>
+    <AuthContext.Provider value={{ user, loginUser, logout, isAdminAccount, adminView: isAdminAccount && adminView, setAdminView }}>
       {children}
     </AuthContext.Provider>
   );

@@ -377,7 +377,8 @@ app.post('/api/auth/microsoft', authLimiter, async (req, res) => {
 // Everything below this line requires a valid session token.
 app.use('/api', requireAuth);
 
-app.get('/api/auth/me', (req, res) => res.json(req.user));
+// Always the real role, so the Admin view switch stays available while it is off.
+app.get('/api/auth/me', (req, res) => res.json({ ...req.user.toObject(), role: req.realRole || req.user.role }));
 
 // ==================== ERP (timesheets, P&L, reports, resources) ====================
 app.use('/api/erp', require('./routes/erp'));

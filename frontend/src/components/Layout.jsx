@@ -10,7 +10,7 @@ import { createTeamspace } from '../api';
 import './Layout.css';
 
 export default function Layout({ children, activePage, onNavigate, onToast }) {
-  const { user, logout } = useAuth();
+  const { user, logout, isAdminAccount, adminView, setAdminView } = useAuth();
   const themeCtx = useTheme();
   const theme = themeCtx?.theme || 'dark';
   const toggleTheme = themeCtx?.toggleTheme || (() => {});
@@ -275,6 +275,13 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
             <h2 className="page-title">{pageTitles[activePage] || ''}</h2>
           </div>
           <div className="header-right">
+            {isAdminAccount && (
+              <label className={`admin-switch ${adminView ? 'on' : ''}`} title={adminView ? 'Admin view is on: you see every team and can approve anything. Turn off to see the app as a regular member.' : 'Admin view is off: you see only your own teams, like a regular member.'}>
+                <input type="checkbox" role="switch" checked={adminView} onChange={e => setAdminView(e.target.checked)} aria-label="Admin view" />
+                <span className="admin-switch-track" aria-hidden="true"><span className="admin-switch-thumb" /></span>
+                <span className="admin-switch-label">Admin view</span>
+              </label>
+            )}
             <div className="erp-menu" ref={erpRef}>
               <button className={`erp-menu-btn ${erpActive ? 'active' : ''} ${erpOpen ? 'open' : ''}`} onClick={() => setErpOpen(o => !o)} aria-haspopup="menu" aria-expanded={erpOpen}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg>
