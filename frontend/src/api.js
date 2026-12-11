@@ -50,7 +50,8 @@ export const reactTaskComment = (taskId, commentId, emoji) => API.post(`/tasks/$
 export const deleteTaskComment = (taskId, commentId) => API.delete(`/tasks/${taskId}/comments/${commentId}`);
 
 // Team
-export const getTeam = () => API.get('/team');
+// all=true (Admins): include deactivated accounts
+export const getTeam = (all = false) => API.get('/team' + (all ? '?all=1' : ''));
 export const removeUser = (id) => API.delete(`/team/${id}`);
 export const inviteUser = (email, role, inviterName) => API.post('/team/invite', { email, role, inviterName });
 export const getMergeCandidates = () => API.get('/team/merge-candidates');

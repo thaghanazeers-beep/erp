@@ -164,6 +164,13 @@ async function syncProjects(notion, log, { dryRun = false } = {}) {
       teamed += r.modifiedCount;
     }
   }
+  // Notion tasks that still have no team (no project, or a project without a
+  // team) go to the default team, NOTION_DEFAULT_TEAM (default "Product Design").
+  if (!dryRun) {
+    const Teamspace = require('../models/Teamspace');
+    const fallback = await Teamspace.findOne({ name: process.env.NOTION_DEFAULT_TEAM || 'Product Design' }, '_id').lean();
+    if (fallback) teamed += (await Task.updateMany({ notionId: { $ne: null }, teamspaceId: null }, { teamspaceId: fallback._id })).modifiedCount;
+  }
   return { projects: projectIds.length, created, adopted, unreachable, linked, teamed };
 }
 

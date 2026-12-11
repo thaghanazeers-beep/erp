@@ -520,7 +520,9 @@ app.delete('/api/teamspaces/:id', requireAdmin, async (req, res) => {
 // ==================== TEAM ROUTES ====================
 app.get('/api/team', async (req, res) => {
   try {
-    const team = await User.find({ active: { $ne: false } });
+    // ?all=1 (Admins only) includes deactivated accounts, so they can be reactivated.
+    const all = req.query.all === '1' && req.user.role === 'Admin';
+    const team = await User.find(all ? {} : { active: { $ne: false } });
     res.json(team);
   } catch (err) {
     res.status(500).json({ error: err.message });
