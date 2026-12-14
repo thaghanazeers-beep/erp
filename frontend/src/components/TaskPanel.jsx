@@ -45,6 +45,7 @@ export default function TaskPanel({
   const [title, setTitle] = useState(task.title || '');
   const [status, setStatus] = useState(task.status || 'Not Yet Started');
   const [assignee, setAssignee] = useState(task.assignee || '');
+  const [startDate, setStartDate] = useState(toDateInput(task.startDate));
   const [dueDate, setDueDate] = useState(toDateInput(task.dueDate));
   const [priority, setPriority] = useState(task.priority || '');
   const [tags, setTags] = useState(task.taskType || []);
@@ -109,6 +110,7 @@ export default function TaskPanel({
     } finally { setReviewBusy(false); }
   };
   const changeAssignee = (name) => { setAssignee(name); setShowPeople(false); autoSave({ assignee: name }); };
+  const changeStart = (v) => { setStartDate(v); autoSave({ startDate: v || null }); };
   const changeDue = (v) => { setDueDate(v); autoSave({ dueDate: v || null }); };
   const changePriority = (v) => { setPriority(v); autoSave({ priority: v }); };
   const addTag = () => {
@@ -315,6 +317,10 @@ export default function TaskPanel({
                   </div>
                 )}
               </div>
+            </div>
+            <div className="tp-field">
+              <span className="tp-label">Start date</span>
+              <input type="date" className="tp-input tp-date" value={startDate} max={dueDate || undefined} onChange={e => changeStart(e.target.value)} disabled={!canEdit} />
             </div>
             <div className="tp-field">
               <span className="tp-label">Due date</span>

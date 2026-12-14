@@ -24,6 +24,7 @@ const COLUMNS = [
   { key: 'priority',       label: 'Priority',    filterKey: 'priority' },
   { key: 'assignee',       label: 'Assignee',    filterKey: 'assignee' },
   { key: 'tags',           label: 'Tags' },
+  { key: 'startDate',      label: 'Start date' },
   { key: 'dueDate',        label: 'Due date' },
   { key: 'progress',       label: 'Progress' },
   { key: 'project',        label: 'Project',     filterKey: 'project' },
@@ -187,6 +188,7 @@ export default function TaskTable({
       case 'status': return t.status || '';
       case 'tags': return (t.taskType?.[0] || '').toLowerCase();
       case 'progress': return taskProgress(t);
+      case 'startDate': return t.startDate ? new Date(t.startDate).getTime() : Infinity;
       case 'dueDate': return t.dueDate ? new Date(t.dueDate).getTime() : Infinity;
       case 'createdDate': return t.createdDate ? new Date(t.createdDate).getTime() : Infinity;
       case 'estimatedHours': return t.estimatedHours || 0;
@@ -254,9 +256,14 @@ export default function TaskTable({
   // Column order: view-defined, unknown/new columns appended; title stays first
   const orderedCols = useMemo(() => {
     const byKey = Object.fromEntries(allColumns.map(c => [c.key, c]));
-    const ordered = (columnOrder || []).filter(k => byKey[k]).map(k => byKey[k]);
-    const rest = allColumns.filter(c => !ordered.includes(c));
-    const all = [...ordered, ...rest];
+    const all = (columnOrder || []).filter(k => byKey[k]).map(k => byKey[k]);
+    // A column the saved order doesn't know yet (e.g. a newly added one) goes
+    // next to its neighbour in the default order instead of at the very end.
+    allColumns.forEach((c, i) => {
+      if (all.includes(c)) return;
+      const nextKnown = allColumns.slice(i + 1).find(n => all.includes(n));
+      if (nextKnown) all.splice(all.indexOf(nextKnown), 0, c); else all.push(c);
+    });
     return [all.find(c => c.key === 'title'), ...all.filter(c => c.key !== 'title')];
   }, [columnOrder, allColumns]);
   const visibleCols = orderedCols.filter(c => c.always || !hidden.includes(c.key));
@@ -313,6 +320,7 @@ export default function TaskTable({
       case 'status': return !t.status;
       case 'tags': return !(t.taskType?.length);
       case 'progress': return false;
+      case 'startDate': return !t.startDate;
       case 'dueDate': return !t.dueDate;
       case 'createdDate': return !t.createdDate;
       case 'estimatedHours': return !(t.estimatedHours > 0);
@@ -528,6 +536,18 @@ export default function TaskTable({
               <span className="tt-person-name">{task.assignee || 'Unassigned'}</span>
             )}
           </span>
+        );
+      case 'startDate':
+        return editable ? (
+          <input
+            type="date"
+            className="tt-cell-input tt-date"
+            value={task.startDate ? String(task.startDate).slice(0, 10) : ''}
+            onChange={(e) => onInlineUpdate(task.id, { startDate: e.target.value || null })}
+            aria-label={`Start date for ${task.title}`}
+          />
+        ) : (
+          <span className="tt-muted">{formatDate(task.startDate) || '—'}</span>
         );
       case 'dueDate': {
         const overdue = task.dueDate && task.status !== 'Completed' && new Date(task.dueDate) < new Date(new Date().toDateString());
