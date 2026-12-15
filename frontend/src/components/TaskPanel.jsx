@@ -167,7 +167,7 @@ export default function TaskPanel({
       await createTask({
         id: `task_${Date.now()}`, title: t, description: '', status: 'Not Yet Started', assignee: '', dueDate: null,
         createdDate: new Date().toISOString(), customProperties: [], attachments: [], parentId: task.id,
-        projectId: task.projectId || null, sprintId: task.sprintId || null, estimatedHours: 0, actualHours: 0,
+        projectId: task.projectId || null, sprintId: task.sprintId || null, teamspaceId: task.teamspaceId || null, estimatedHours: 0, actualHours: 0,
       });
       onUpdated?.();
     } catch (err) { console.error(err); }

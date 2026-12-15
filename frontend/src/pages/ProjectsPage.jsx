@@ -28,6 +28,8 @@ const STATUS_BADGE = {
 
 export default function ProjectsPage() {
   const { activeTeamspaceId } = useTeamspace();
+  // The team new projects/tasks belong to: the one you're working in (none in Personal).
+  const currentTeam = activeTeamspaceId && activeTeamspaceId !== '__personal__' ? activeTeamspaceId : null;
   const [projects, setProjects] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
@@ -103,7 +105,7 @@ export default function ProjectsPage() {
     e.preventDefault();
     if (!name.trim()) return;
     try {
-      await createProject({ name, description, icon, color });
+      await createProject({ name, description, icon, color, teamspaceId: currentTeam });
       setShowCreate(false);
       setName(''); setDescription(''); setIcon('📁'); setColor('#2383e2');
       fetchAll();
@@ -130,6 +132,7 @@ export default function ProjectsPage() {
         attachments: [],
         parentId: null,
         projectId: activeProject._id,
+        teamspaceId: activeProject.teamspaceId || currentTeam,
         estimatedHours: 0,
         actualHours: 0,
       };

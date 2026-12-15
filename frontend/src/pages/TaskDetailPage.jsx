@@ -169,7 +169,7 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
   const addChildTask = async () => {
     if (!canEdit) return;
     try {
-      const child = { id: `task_${Date.now()}`, title: 'Untitled subtask', description: '', status: 'Not Yet Started', assignee: '', dueDate: null, createdDate: new Date().toISOString(), customProperties: [], attachments: [], parentId: task.id, estimatedHours: 0, actualHours: 0 };
+      const child = { id: `task_${Date.now()}`, title: 'Untitled subtask', description: '', status: 'Not Yet Started', assignee: '', dueDate: null, createdDate: new Date().toISOString(), customProperties: [], attachments: [], parentId: task.id, projectId: task.projectId || null, teamspaceId: task.teamspaceId || null, estimatedHours: 0, actualHours: 0 };
       await createTask(child); loadChildTasks(); onUpdated?.();
     } catch {}
   };

@@ -795,7 +795,13 @@ app.get('/api/projects', async (req, res) => {
 
 app.post('/api/projects', async (req, res) => {
   try {
-    const project = new Project({ ...pick(req.body, PROJECT_FIELDS), createdBy: req.user.name });
+    const data = pick(req.body, PROJECT_FIELDS);
+    // A project is created in a team you can work in (Leader/Member); none = Personal.
+    data.teamspaceId = mongoose.isValidObjectId(data.teamspaceId) ? data.teamspaceId : null;
+    if (data.teamspaceId && !(await access.canContribute(req.user, data.teamspaceId))) {
+      return res.status(403).json({ message: 'You can only create projects in teams where you are a Leader or Member' });
+    }
+    const project = new Project({ ...data, createdBy: req.user.name });
     await project.save();
     res.status(201).json(project);
   } catch (err) {
@@ -981,6 +987,11 @@ app.post('/api/tasks', async (req, res) => {
     // A task belongs to its project's team; otherwise to the team it was created in.
     const team = await teamForProject(data.projectId);
     data.teamspaceId = team !== undefined ? team : (data.teamspaceId || null);
+    // Subtasks stay in their parent's team.
+    if (!data.teamspaceId && data.parentId) {
+      const parent = await Task.findOne({ id: str(data.parentId) }, 'teamspaceId').lean();
+      if (parent?.teamspaceId) data.teamspaceId = parent.teamspaceId;
+    }
     if (data.teamspaceId && !(await access.canContribute(req.user, data.teamspaceId))) {
       return res.status(403).json({ message: 'You can only create tasks in teams where you are a Leader or Member' });
     }
