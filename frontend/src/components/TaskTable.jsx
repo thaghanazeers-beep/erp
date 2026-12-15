@@ -93,7 +93,7 @@ function NewPropertyForm({ onCreate }) {
 export default function TaskTable({
   tasks, projects, sprints, teamMembers,
   statuses, priorities, priorityColor,
-  canEditTask, canChangeStatusTo,
+  canEditTask, canDeleteTask, canChangeStatusTo,
   onStatusChange, onInlineUpdate, onDelete, onOpen,
   onFilter, // (filterKey, value) -> applies a page-level filter
   formatDate,
@@ -804,7 +804,7 @@ export default function TaskTable({
                   )}
                   {visibleCols.map(col => <td key={col.key}>{renderCell(task, col)}</td>)}
                   <td className="tt-row-actions">
-                    {canEditTask(task) && (
+                    {(canDeleteTask || canEditTask)(task) && (
                       <button className="btn-icon" style={{ width: 26, height: 26 }} onClick={() => onDelete(task.id)} title="Delete">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3,6 5,6 21,6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                       </button>

@@ -53,7 +53,9 @@ const descText = (task) => {
   return task.description;
 };
 
-export default function TasksPage() {
+// `project` (optional): show only that project's tasks — used when a project is
+// opened from the Projects page, so it gets the same views, table and panel.
+export default function TasksPage({ project = null, onBack = null }) {
   const { user } = useAuth();
   const { activeTeamspaceId } = useTeamspace();
   const [tasks, setTasks] = useState([]);
@@ -72,7 +74,11 @@ export default function TasksPage() {
   const isPersonalSpace = !activeTeamspaceId || activeTeamspaceId === '__personal__';
   // New tasks are created in the active team (none in the Personal space).
   const newTaskTeam = isPersonalSpace ? null : activeTeamspaceId;
-  const tsKey = isPersonalSpace ? 'personal' : activeTeamspaceId;
+  const tsKey = project ? `project_${project._id}` : isPersonalSpace ? 'personal' : activeTeamspaceId;
+  // Personal space and project pages keep their views in this browser; team views live on the server.
+  const localViewsKey = project ? `tasks_views_project_${project._id}` : isPersonalSpace ? 'tasks_views_personal' : null;
+  // A project's new tasks go to the project's team.
+  const createTeam = project ? (project.teamspaceId || newTaskTeam) : newTaskTeam;
 
   const [views, setViews] = useState(DEFAULT_VIEWS);
   const [activeViewId, setActiveViewId] = useState('v_board');
@@ -81,8 +87,8 @@ export default function TasksPage() {
 
   const saveTimer = useRef(null);
   const persistViews = (next) => {
-    if (isPersonalSpace) {
-      localStorage.setItem('tasks_views_personal', JSON.stringify(next));
+    if (localViewsKey) {
+      localStorage.setItem(localViewsKey, JSON.stringify(next));
       return;
     }
     clearTimeout(saveTimer.current);
@@ -125,14 +131,14 @@ export default function TasksPage() {
       setViews(vs);
       setActiveViewId(activeId);
     };
-    if (isPersonalSpace) {
-      try { finish(JSON.parse(localStorage.getItem('tasks_views_personal'))); } catch { finish(null); }
+    if (localViewsKey) {
+      try { finish(JSON.parse(localStorage.getItem(localViewsKey))); } catch { finish(null); }
     } else {
       getTeamspaces()
         .then(res => finish(res.data.find(t => t._id === activeTeamspaceId)?.views))
         .catch(() => finish(null));
     }
-  }, [activeTeamspaceId]);
+  }, [activeTeamspaceId, project?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     localStorage.setItem(`tasks_active_view_${tsKey}`, activeViewId);
@@ -274,9 +280,9 @@ export default function TasksPage() {
         customProperties: [],
         attachments: [],
         parentId: null,
-        projectId: data.projectId ?? (filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value || null),
+        projectId: project?._id ?? data.projectId ?? (filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value || null),
         sprintId: data.sprintId ?? (filterRules.find(r => r.field === 'sprint' && r.op === 'is' && r.value)?.value || null),
-        teamspaceId: newTaskTeam,
+        teamspaceId: createTeam,
         estimatedHours: 0,
         actualHours: 0,
       });
@@ -288,7 +294,7 @@ export default function TasksPage() {
     if (!confirm(`Delete ${selectedTasksIds.length} selected tasks? This cannot be undone.`)) return;
     for (const id of selectedTasksIds) {
       const t = tasks.find(x => (x.id || x._id) === id);
-      if (t && canEditTask(t)) {
+      if (t && canDeleteTask(t)) {
         try { await deleteTask(id); } catch (err) { console.error(err); }
       }
     }
@@ -315,8 +321,8 @@ export default function TasksPage() {
 
   const fetchTasks = async () => {
     try {
-      const res = await getTasks(activeTeamspaceId);
-      setTasks(res.data);
+      const res = await getTasks(project ? (project.teamspaceId || null) : activeTeamspaceId);
+      setTasks(project ? res.data.filter(t => t.projectId === project._id) : res.data);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
@@ -370,9 +376,9 @@ export default function TasksPage() {
         taskType: [],
         parentId: null,
         // Pre-fill the project/sprint when a single "is …" filter is active
-        projectId: filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value || null,
+        projectId: project?._id || filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value || null,
         sprintId: filterRules.find(r => r.field === 'sprint' && r.op === 'is' && r.value)?.value || null,
-        teamspaceId: newTaskTeam,
+        teamspaceId: createTeam,
         estimatedHours: 0,
         actualHours: 0,
       };
@@ -383,7 +389,7 @@ export default function TasksPage() {
   };
 
   // Team-based permissions (Leader / Member / Viewer per team; Admin sees all)
-  const { isAdmin: isAdminOrOwner, canEditTask, canChangeStatusTo, canApprove } = useTaskAccess();
+  const { isAdmin: isAdminOrOwner, canEditTask, canDeleteTask, canChangeStatusTo, canApprove } = useTaskAccess();
 
   const handleStatusChange = async (taskId, newStatus) => {
     const task = tasks.find(t => t.id === taskId);
@@ -413,7 +419,7 @@ export default function TasksPage() {
 
   const handleDelete = async (id) => {
     const task = tasks.find(t => t.id === id);
-    if (!task || !canEditTask(task)) return;
+    if (!task || !canDeleteTask(task)) return;
     try { await deleteTask(id); fetchTasks(); }
     catch (err) { console.error(err); }
   };
@@ -642,7 +648,7 @@ export default function TasksPage() {
 
   // Page header context: the project / sprint a single "is …" filter points at
   const projectFilterId = filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value;
-  const activeProject = projects.find(p => p._id === projectFilterId);
+  const activeProject = project || projects.find(p => p._id === projectFilterId);
   const sprintFilterId = filterRules.find(r => r.field === 'sprint' && r.op === 'is' && r.value)?.value;
   const activeSprint = sprints.find(s => s._id === sprintFilterId);
   const doneCount = filteredTasks.filter(t => t.status === 'Completed').length;
@@ -711,6 +717,12 @@ export default function TasksPage() {
       {/* ─── Page header: project context + team + new task ─── */}
       <div className="pg-header">
         <div className="pg-header-left">
+          {onBack && (
+            <button className="btn btn-ghost btn-sm pg-back" onClick={onBack} title="Back to projects">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15,18 9,12 15,6"/></svg>
+              Projects
+            </button>
+          )}
           <div className="pg-proj">{activeProject?.icon || (activeProject?.name || 'T').charAt(0).toUpperCase()}</div>
           <div className="pg-header-text">
             <h1 className="pg-title">
@@ -1094,6 +1106,7 @@ export default function TasksPage() {
             priorities={PRIORITIES}
             priorityColor={PRIORITY_COLOR}
             canEditTask={canEditTask}
+            canDeleteTask={canDeleteTask}
             canChangeStatusTo={canChangeStatusTo}
             onStatusChange={handleStatusChange}
             onInlineUpdate={handleInlineUpdate}
@@ -1135,6 +1148,7 @@ export default function TasksPage() {
           priorityColor={PRIORITY_COLOR}
           currentUser={user}
           canEdit={canEditTask(panelTask)}
+          canDelete={canDeleteTask(panelTask)}
           canChangeStatusTo={(s) => canChangeStatusTo(panelTask, s)}
           canApprove={canApprove(panelTask)}
           onClose={() => { setSelectedTask(null); fetchTasks(); }}

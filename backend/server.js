@@ -1150,7 +1150,7 @@ app.delete('/api/tasks/:id', async (req, res) => {
   try {
     const task = await Task.findOne({ id: req.params.id });
     if (!task || !(await access.canSeeTask(req.user, task))) return res.status(404).json({ message: 'Task not found' });
-    if (!(await access.canEditTask(req.user, task))) return res.status(403).json({ message: 'You do not have access to delete this task' });
+    if (!(await access.canDeleteTask(req.user, task))) return res.status(403).json({ message: 'You do not have access to delete this task' });
     await Task.findOneAndDelete({ id: req.params.id });
     res.json({ success: true });
   } catch (err) {

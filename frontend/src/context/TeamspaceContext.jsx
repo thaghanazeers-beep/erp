@@ -67,6 +67,13 @@ export function useTaskAccess() {
     if (isAdmin) return true;
     if (!task.teamspaceId) return task.assignee === user?.name;
     const level = levelFor(task.teamspaceId);
+    return level === 'Leader' || level === 'Member'; // Members edit and assign any task in their team
+  };
+  const canDeleteTask = (task) => {
+    if (!task) return false;
+    if (isAdmin) return true;
+    if (!task.teamspaceId) return task.assignee === user?.name;
+    const level = levelFor(task.teamspaceId);
     if (level === 'Leader') return true;
     if (level === 'Member') return !task.assignee || task.assignee === user?.name;
     return false;
@@ -83,5 +90,5 @@ export function useTaskAccess() {
   };
   const canContribute = (tsId) => isAdmin || ['Leader', 'Member'].includes(levelFor(tsId));
   const isLeaderOf = (tsId) => isAdmin || levelFor(tsId) === 'Leader';
-  return { isAdmin, levelFor, canEditTask, canApprove, canChangeStatusTo, canContribute, isLeaderOf };
+  return { isAdmin, levelFor, canEditTask, canDeleteTask, canApprove, canChangeStatusTo, canContribute, isLeaderOf };
 }

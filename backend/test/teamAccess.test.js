@@ -72,14 +72,18 @@ test('task scope filter: Admin unlimited; others limited to their teams + own te
   assert.deepStrictEqual(scope.$or[1], { teamspaceId: null, assignee: users.multi.name });
 });
 
-test('editing: Leader edits all; Member edits own or unassigned; Viewer and outsiders never', async () => {
+test('editing: Leaders and Members edit (and assign) any team task; Viewer and outsiders never', async () => {
   const mine = task({ teamspaceId: TEAM_A, assignee: users.member.name });
   const others = task({ teamspaceId: TEAM_A, assignee: users.lead.name });
   const open = task({ teamspaceId: TEAM_A, assignee: '' });
   assert.ok(await access.canEditTask(fresh(users.lead), mine));
   assert.ok(await access.canEditTask(fresh(users.member), mine));
   assert.ok(await access.canEditTask(fresh(users.member), open));
-  assert.ok(!(await access.canEditTask(fresh(users.member), others)));
+  assert.ok(await access.canEditTask(fresh(users.member), others), 'Member edits/assigns others\' tasks');
+  assert.ok(!(await access.canDeleteTask(fresh(users.member), others)), 'but cannot delete them');
+  assert.ok(await access.canDeleteTask(fresh(users.member), mine));
+  assert.ok(await access.canDeleteTask(fresh(users.lead), mine));
+  assert.ok(!(await access.canDeleteTask(fresh(users.viewer), open)));
   assert.ok(!(await access.canEditTask(fresh(users.viewer), open)));
   assert.ok(!(await access.canEditTask(fresh(users.out), open)));
 });

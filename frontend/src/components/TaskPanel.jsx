@@ -39,7 +39,7 @@ const autoGrow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.h
 export default function TaskPanel({
   task, allTasks = [], teamMembers = [], projects = [], sprints = [],
   statuses = [], priorities = [], priorityColor = {}, currentUser,
-  canEdit, canChangeStatusTo, canApprove = false, onClose, onOpenFull, onUpdated, onDeleted,
+  canEdit, canDelete, canChangeStatusTo, canApprove = false, onClose, onOpenFull, onUpdated, onDeleted,
 }) {
   const [tab, setTab] = useState('description');
   const [title, setTitle] = useState(task.title || '');
@@ -269,7 +269,7 @@ export default function TaskPanel({
                 {showMenu && (
                   <div className="tp-menu animate-in">
                     <button onClick={() => { setShowMenu(false); onOpenFull?.(); }}>Open full page</button>
-                    {canEdit && (
+                    {(canDelete ?? canEdit) && (
                       <button className="danger" onClick={async () => {
                         if (!confirm('Delete this task?')) return;
                         try { await deleteTask(task.id); onDeleted?.(); } catch (err) { console.error(err); }

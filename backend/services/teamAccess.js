@@ -66,7 +66,16 @@ async function canSeeTask(user, task) {
   return !!(await levelFor(user, task.teamspaceId));
 }
 
+/** Edit (incl. assign) a task: Admin, or a Leader/Member of its team. Viewers read only. */
 async function canEditTask(user, task) {
+  if (isAdmin(user)) return true;
+  if (!task.teamspaceId) return task.assignee === user.name;
+  const level = await levelFor(user, task.teamspaceId);
+  return level === 'Leader' || level === 'Member';
+}
+
+/** Delete a task: Admin, a Leader of its team, or a Member for their own / unassigned tasks. */
+async function canDeleteTask(user, task) {
   if (isAdmin(user)) return true;
   if (!task.teamspaceId) return task.assignee === user.name;
   const level = await levelFor(user, task.teamspaceId);
@@ -116,5 +125,5 @@ async function reviewersFor(task) {
 
 module.exports = {
   LEVELS, isAdmin, normLevel, myTeams, levelFor, taskScope, projectScope,
-  canSeeTask, canEditTask, canContribute, canApprove, isLeaderOf, reviewersFor,
+  canSeeTask, canEditTask, canDeleteTask, canContribute, canApprove, isLeaderOf, reviewersFor,
 };
