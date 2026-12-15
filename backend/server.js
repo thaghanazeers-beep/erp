@@ -1218,8 +1218,12 @@ app.get('/api/files/attachments/:key/signed-url', async (req, res) => {
     const BUCKET = 6 * 3600;
     const exp = (Math.floor(Date.now() / 1000 / BUCKET) + 1) * BUCKET + 3600;
     const sig = signPreviewToken(req.params.key, exp);
-    const base = process.env.SERVER_URL || `${req.protocol}://${req.get('host')}`;
-    res.json({ url: `${base}/files/att-preview/${req.params.key}?exp=${exp}&sig=${sig}`, expiresAt: exp });
+    // `path` is same-origin (used by the app itself); `url` is absolute for the
+    // Office viewer. Trailing slashes are stripped: "https://host/" + "/files/…"
+    // would give "//files/…", which the SPA fallback answers with index.html.
+    const base = (process.env.SERVER_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const rel = `/files/att-preview/${req.params.key}?exp=${exp}&sig=${sig}`;
+    res.json({ url: `${base}${rel}`, path: rel, expiresAt: exp });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
