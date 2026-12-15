@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { downloadXlsx } from '../utils/xlsx';
 import { getTask, getTasks, createTask, updateTask, deleteTask, getTeam, getProjects, getSprints, getTeamspaces, updateTeamspaceViews, getProperties, createProperty, deleteProperty } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useTeamspace, useTaskAccess } from '../context/TeamspaceContext';
@@ -57,7 +58,7 @@ const descText = (task) => {
 // opened from the Projects page, so it gets the same views, table and panel.
 export default function TasksPage({ project = null, onBack = null }) {
   const { user } = useAuth();
-  const { activeTeamspaceId } = useTeamspace();
+  const { activeTeamspaceId, teamspaces } = useTeamspace();
   const [tasks, setTasks] = useState([]);
 
   // ── Views (Notion-style shared database views) ──────────────────────
@@ -584,6 +585,70 @@ export default function TasksPage({ project = null, onBack = null }) {
     return { 'Not Yet Started': 0, 'In Progress': 35, 'In Review': 80, 'Completed': 100, 'Rejected': 0 }[t.status] ?? 0;
   };
 
+  // ── Excel export: the tasks currently shown (filters, search and project applied) ──
+  const descriptionText = (d) => {
+    if (!d) return '';
+    try {
+      const blocks = JSON.parse(d);
+      if (Array.isArray(blocks)) return blocks.map(b => b.content || '').filter(Boolean).join('\n');
+    } catch { /* plain text */ }
+    return String(d);
+  };
+  const handleExportExcel = () => {
+    const name = (id, list, key = 'name') => list.find(x => x._id === id)?.[key] || '';
+    const subCount = (t) => tasks.filter(x => x.parentId === t.id).length;
+    const columns = [
+      { header: 'Task', width: 44 },
+      { header: 'Status', width: 16 },
+      { header: 'Priority', width: 11 },
+      { header: 'Assignee', width: 28 },
+      { header: 'Project', width: 24 },
+      { header: 'Sprint', width: 16 },
+      { header: 'Team', width: 18 },
+      { header: 'Tags', width: 20 },
+      { header: 'Start date', type: 'date', width: 12 },
+      { header: 'Due date', type: 'date', width: 12 },
+      { header: 'Progress %', type: 'number', width: 11 },
+      { header: 'Estimated hours', type: 'number', width: 10 },
+      { header: 'Actual hours', type: 'number', width: 10 },
+      { header: 'Subtasks', type: 'number', width: 9 },
+      { header: 'Created', type: 'date', width: 12 },
+      { header: 'Last edited by', width: 24 },
+      ...customProps.map(d => ({ header: d.name, type: d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : 'string', width: 18 })),
+      { header: 'Description', width: 60 },
+      { header: 'Task ID', width: 22 },
+    ];
+    const rows = filteredTasks.map(t => [
+      t.title || 'Untitled',
+      t.status || '',
+      t.priority || '',
+      t.assignee || '',
+      name(t.projectId, projects),
+      name(t.sprintId, sprints),
+      name(String(t.teamspaceId || ''), teamspaces),
+      (t.taskType || []).join(', '),
+      t.startDate || null,
+      t.dueDate || null,
+      taskProgress(t),
+      t.estimatedHours || null,
+      t.actualHours || null,
+      subCount(t) || null,
+      t.createdDate || null,
+      t.updatedBy || '',
+      ...customProps.map(d => {
+        const v = cpValue(t, d.id);
+        if (Array.isArray(v)) return v.join(', ');
+        if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+        return v ?? '';
+      }),
+      descriptionText(t.description),
+      t.id,
+    ]);
+    const scope = (activeProject?.name || activeSprint?.name || teamspaces.find(x => x._id === activeTeamspaceId)?.name || 'tasks')
+      .replace(/[^\w\s.-]+/g, '').trim().replace(/\s+/g, '-') || 'tasks';
+    downloadXlsx(`${scope}-${new Date().toISOString().slice(0, 10)}.xlsx`, 'Tasks', columns, rows);
+  };
+
   // In v5, filters/sorts live ON the shared view — every edit saves for the
   // whole teamspace automatically (Notion semantics). Personal space stays local.
   const clearFilters = () => {
@@ -901,6 +966,11 @@ export default function TasksPage({ project = null, onBack = null }) {
               </div>
             )}
           </div>
+          <button className="btn btn-ghost btn-sm" onClick={handleExportExcel} disabled={!filteredTasks.length}
+            title={`Download the ${filteredTasks.length} task${filteredTasks.length === 1 ? '' : 's'} shown as an Excel file`}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export
+          </button>
         </div>
       </div>
 
