@@ -3,8 +3,8 @@ import Avatar from '../components/Avatar';
 import { updateTask, getTeam, createTask, deleteTask, getTasks, getProjects, getSprints, uploadTaskAttachments, downloadAttachmentBlob } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useTaskAccess } from '../context/TeamspaceContext';
-import FileTypeIcon from '../components/FileTypeIcon';
 import FilePreviewModal from '../components/FilePreviewModal';
+import AttachmentThumb from '../components/AttachmentThumb';
 import './TaskDetailPage.css';
 
 const STATUSES = ['Not Yet Started', 'In Progress', 'In Review', 'Completed', 'Rejected'];
@@ -279,7 +279,7 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
             {attachments.length > 0 ? (
               <div className="td-attachments">{attachments.map(att => (
                 <div className="td-attachment" key={att.id}>
-                  <div className="td-attachment-icon"><FileTypeIcon name={att.name} /></div>
+                  <div className="td-attachment-icon"><AttachmentThumb att={att} size={48} onClick={att.path && !att.path.startsWith('blob:') ? () => setPreviewAtt(att) : undefined} /></div>
                   <div className="td-attachment-info">
                     {att.path && !att.path.startsWith('blob:') ? (
                       <span className="td-attachment-name" onClick={() => setPreviewAtt(att)} style={{ cursor: 'pointer' }} title="Preview">{att.name}</span>

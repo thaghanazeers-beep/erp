@@ -3,8 +3,8 @@ import {
   updateTask, deleteTask, createTask, uploadTaskAttachments, downloadAttachmentBlob,
   addTaskComment, reactTaskComment, deleteTaskComment,
 } from '../api';
-import FileTypeIcon from './FileTypeIcon';
 import FilePreviewModal from './FilePreviewModal';
+import AttachmentThumb from './AttachmentThumb';
 import Avatar from './Avatar';
 import { tagColor, relTime, renderRich } from './taskUtils';
 import './TaskPanel.css';
@@ -588,7 +588,7 @@ export default function TaskPanel({
                 const live = att.path && !att.path.startsWith('blob:');
                 return (
                   <div className="tp-att" key={att.id}>
-                    <FileTypeIcon name={att.name} size={22} />
+                    <AttachmentThumb att={att} size={40} onClick={live ? () => setPreviewAtt(att) : undefined} />
                     <div className="tp-att-info">
                       {live
                         ? <span className="tp-att-name" title="Preview" onClick={() => setPreviewAtt(att)}>{att.name}</span>
