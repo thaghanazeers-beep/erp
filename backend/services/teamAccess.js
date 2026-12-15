@@ -82,11 +82,11 @@ async function canContribute(user, teamspaceId) {
   return level === 'Leader' || level === 'Member';
 }
 
-/** Approve/reject a task in review: Admin, or a Leader of its team who is not the assignee. */
+/** Approve/reject (or complete) a task: Admin, or any Leader of its team — including on their own tasks. */
 async function canApprove(user, task) {
   if (isAdmin(user)) return true;
   if (!task.teamspaceId) return false;
-  return (await levelFor(user, task.teamspaceId)) === 'Leader' && task.assignee !== user.name;
+  return (await levelFor(user, task.teamspaceId)) === 'Leader';
 }
 
 async function isLeaderOf(user, teamspaceId) {

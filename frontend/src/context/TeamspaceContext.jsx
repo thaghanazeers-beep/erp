@@ -74,7 +74,7 @@ export function useTaskAccess() {
   const canApprove = (task) => {
     if (!task) return false;
     if (isAdmin) return true;
-    return !!task.teamspaceId && levelFor(task.teamspaceId) === 'Leader' && task.assignee !== user?.name;
+    return !!task.teamspaceId && levelFor(task.teamspaceId) === 'Leader';
   };
   const canChangeStatusTo = (task, newStatus) => {
     if (!canEditTask(task)) return false;

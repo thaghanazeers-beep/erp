@@ -29,6 +29,7 @@ export const loginWithMicrosoft = (idToken) => API.post('/auth/microsoft', { idT
 export const getMe = () => API.get('/auth/me');
 
 // Tasks
+export const getTask = (id) => API.get(`/tasks/${encodeURIComponent(id)}`);
 export const getTasks = (tsId) => API.get('/tasks' + (tsId ? `?teamspaceId=${tsId}` : ''));
 export const createTask = (task) => API.post('/tasks', task);
 export const updateTask = (id, task) => API.put(`/tasks/${id}`, task);

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { getTasks, createTask, updateTask, deleteTask, getTeam, getProjects, getSprints, getTeamspaces, updateTeamspaceViews, getProperties, createProperty, deleteProperty } from '../api';
+import { getTask, getTasks, createTask, updateTask, deleteTask, getTeam, getProjects, getSprints, getTeamspaces, updateTeamspaceViews, getProperties, createProperty, deleteProperty } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useTeamspace, useTaskAccess } from '../context/TeamspaceContext';
 import TaskDetailPage from './TaskDetailPage';
@@ -317,14 +317,26 @@ export default function TasksPage() {
     try {
       const res = await getTasks(activeTeamspaceId);
       setTasks(res.data);
-      if (window.pendingOpenTaskId) {
-        const task = res.data.find(t => t._id === window.pendingOpenTaskId || t.id === window.pendingOpenTaskId);
-        if (task) setSelectedTask(task);
-        window.pendingOpenTaskId = null;
-      }
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
+
+  // Open a task from a notification. Fetched by id, so it opens even when the
+  // task is outside the active team/filters or this page was already open.
+  useEffect(() => {
+    const openPending = async () => {
+      const id = window.pendingOpenTaskId;
+      if (!id) return;
+      window.pendingOpenTaskId = null;
+      try { const res = await getTask(id); setSelectedTask(res.data); }
+      catch (err) {
+        alert(err.response?.status === 404 ? 'That task no longer exists.' : 'You do not have access to that task.');
+      }
+    };
+    openPending();
+    window.addEventListener('NAVIGATE_TO_TASK', openPending);
+    return () => window.removeEventListener('NAVIGATE_TO_TASK', openPending);
+  }, []);
 
   const fetchTeam = async () => {
     try { const res = await getTeam(); setTeamMembers(res.data); }

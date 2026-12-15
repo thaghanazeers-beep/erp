@@ -16,6 +16,9 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
   const toggleTheme = themeCtx?.toggleTheme || (() => {});
   const { activeTeamspaceId, setActiveTeamspaceId, teamspaces, refreshTeamspaces } = useTeamspace();
   const isAdmin = user?.role === 'Admin';
+  // Header badge: Admin, else your level in the team you're working in (Leader/Member/Viewer).
+  const activeTs = teamspaces.find(t => t._id === activeTeamspaceId);
+  const headerRole = isAdmin ? 'Admin' : (['Leader', 'Viewer'].includes(activeTs?.myLevel) ? activeTs.myLevel : 'Member');
   const [expandedTs, setExpandedTs] = useState({});  // { tsId: true/false }
   const [tsMenu, setTsMenu] = useState(null);         // tsId for context menu
   const menuRef = useRef(null);
@@ -301,7 +304,8 @@ export default function Layout({ children, activePage, onNavigate, onToast }) {
             <NotionSyncButton onToast={onToast} />
             <NotificationBell onToast={onToast} />
             <span className="header-user-name">{user?.name}</span>
-            <span className={`badge ${user?.role === 'Admin' ? 'badge-admin' : 'badge-member'}`}>{user?.role}</span>
+            <span className={`badge ${headerRole === 'Member' || headerRole === 'Viewer' ? 'badge-member' : 'badge-admin'}`}
+              title={isAdmin ? 'Company Admin' : `Your level in ${activeTs?.name || 'this team'}`}>{headerRole}</span>
             <div className="header-avatar" onClick={() => onNavigate('profile')} style={{ cursor: 'pointer' }}>
               <Avatar name={user?.name} src={user?.profilePictureUrl || ''} fill />
             </div>

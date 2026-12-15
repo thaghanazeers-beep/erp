@@ -849,6 +849,18 @@ const TASK_FIELDS = [
 const normProgress = (v) => (v === null || v === '' || v === undefined || Number.isNaN(Number(v)) ? null : Math.max(0, Math.min(100, Math.round(Number(v)))));
 const MAX_TASK_LIMIT = 5000;
 
+// One task by id — used to open a task from a notification, whatever team or filter is active.
+app.get('/api/tasks/:id', async (req, res) => {
+  try {
+    const task = await Task.findOne({ id: str(req.params.id) });
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (!(await access.canSeeTask(req.user, task))) return res.status(403).json({ error: 'You do not have access to this task' });
+    res.json(task);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/tasks', async (req, res) => {
   try {
     const { status, assignee, projectId, pageId, priority, sprintId, teamspaceId, search, limit, skip } = req.query;

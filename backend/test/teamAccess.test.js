@@ -88,7 +88,7 @@ test('approval: a Leader approves others\' tasks but not their own; Members/View
   const membersTask = task({ teamspaceId: TEAM_A, assignee: users.member.name });
   const leadersTask = task({ teamspaceId: TEAM_A, assignee: users.lead.name });
   assert.ok(await access.canApprove(fresh(users.lead), membersTask));
-  assert.ok(!(await access.canApprove(fresh(users.lead), leadersTask)), 'no self-approval');
+  assert.ok(await access.canApprove(fresh(users.lead), leadersTask), 'Leader completes own task');
   assert.ok(await access.canApprove(fresh(users.lead2), leadersTask), 'another leader can');
   assert.ok(!(await access.canApprove(fresh(users.member), membersTask)));
   assert.ok(!(await access.canApprove(fresh(users.viewer), membersTask)));
