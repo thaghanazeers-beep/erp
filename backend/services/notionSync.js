@@ -171,7 +171,34 @@ async function syncProjects(notion, log, { dryRun = false } = {}) {
     const fallback = await Teamspace.findOne({ name: process.env.NOTION_DEFAULT_TEAM || 'Product Design' }, '_id').lean();
     if (fallback) teamed += (await Task.updateMany({ notionId: { $ne: null }, teamspaceId: null }, { teamspaceId: fallback._id })).modifiedCount;
   }
-  return { projects: projectIds.length, created, adopted, unreachable, linked, teamed };
+  const sprintsTeamed = dryRun ? 0 : await assignSprintTeams();
+  return { projects: projectIds.length, created, adopted, unreachable, linked, teamed, sprintsTeamed };
+}
+
+/**
+ * Give every sprint without a team a team, so it shows in exactly one team:
+ * the team most of its tasks belong to, else NOTION_DEFAULT_TEAM ("Product Design").
+ * Returns how many sprints were updated.
+ */
+async function assignSprintTeams() {
+  const Teamspace = require('../models/Teamspace');
+  const loose = await Sprint.find({ $or: [{ teamspaceId: null }, { teamspaceId: { $exists: false } }] }, '_id').lean();
+  if (!loose.length) return 0;
+  const fallback = await Teamspace.findOne({ name: process.env.NOTION_DEFAULT_TEAM || 'Product Design' }, '_id').lean();
+  const counts = await Task.aggregate([
+    { $match: { sprintId: { $in: loose.map(s => s._id.toString()) }, teamspaceId: { $ne: null } } },
+    { $group: { _id: { s: '$sprintId', t: '$teamspaceId' }, n: { $sum: 1 } } },
+  ]);
+  const best = {};
+  for (const c of counts) if (!best[c._id.s] || c.n > best[c._id.s].n) best[c._id.s] = { t: c._id.t, n: c.n };
+  let updated = 0;
+  for (const s of loose) {
+    const team = best[s._id.toString()]?.t || fallback?._id;
+    if (!team) continue;
+    await Sprint.updateOne({ _id: s._id }, { teamspaceId: team });
+    updated++;
+  }
+  return updated;
 }
 
 // ─── Phase 3: attachments ─────────────────────────────────────────────────────
@@ -275,4 +302,4 @@ async function runNotionSync({ startedBy = 'system', log = () => {}, phases = ['
   }
 }
 
-module.exports = { runNotionSync, syncTasks, syncSprints, syncProjects, syncAttachments, status };
+module.exports = { runNotionSync, syncTasks, syncSprints, syncProjects, syncAttachments, assignSprintTeams, status };

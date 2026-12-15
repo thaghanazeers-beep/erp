@@ -126,7 +126,7 @@ export default function SprintsPage() {
       setForm({ name: '', goal: '', startDate: '', endDate: '', projectId: '' });
       setShowCreate(false);
       await fetchAll();
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); alert(e.response?.data?.message || 'Could not create the sprint.'); }
     finally { setSaving(false); }
   };
 

@@ -1443,12 +1443,14 @@ app.get('/api/sprints', async (req, res) => {
   try {
     const filter = {};
     if (str(req.query.projectId)) filter.projectId = req.query.projectId;
-    if (str(req.query.teamspaceId)) {
-      filter.$or = [
-        { teamspaceId: req.query.teamspaceId },
-        { teamspaceId: { $exists: false } },
-        { teamspaceId: null }
-      ];
+    // Sprints belong to one team and show only there.
+    const tsId = str(req.query.teamspaceId);
+    if (tsId) {
+      if (!mongoose.isValidObjectId(tsId)) return res.json([]); // e.g. the Personal space
+      if (!access.isAdmin(req.user) && !(await access.levelFor(req.user, tsId))) return res.json([]);
+      filter.teamspaceId = tsId;
+    } else if (!access.isAdmin(req.user)) {
+      filter.teamspaceId = { $in: [...(await access.myTeams(req.user)).keys()] };
     }
     const sprints = await Sprint.find(filter).sort({ startDate: -1 });
     // Single aggregation for counts/points (was N+1)
@@ -1534,7 +1536,13 @@ app.post('/api/sprints/notion/sync', requireAdmin, async (req, res) => {
 // CREATE sprint
 app.post('/api/sprints', async (req, res) => {
   try {
-    const sprint = new Sprint({ ...pick(req.body, SPRINT_FIELDS), createdBy: req.user.name });
+    const data = pick(req.body, SPRINT_FIELDS);
+    // A sprint is created inside a team you work in (Leader/Member).
+    if (!mongoose.isValidObjectId(data.teamspaceId)) return res.status(400).json({ message: 'Open a team to create a sprint in it' });
+    if (!(await access.canContribute(req.user, data.teamspaceId))) {
+      return res.status(403).json({ message: 'You can only create sprints in teams where you are a Leader or Member' });
+    }
+    const sprint = new Sprint({ ...data, createdBy: req.user.name });
     await sprint.save();
     res.status(201).json(sprint);
   } catch (err) {

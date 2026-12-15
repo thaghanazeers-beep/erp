@@ -48,7 +48,7 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
 
   const loadTeam = async () => { try { const r = await getTeam(); setTeamMembers(r.data); } catch {} };
   const loadProjects = async () => { try { const r = await getProjects(); setProjects(r.data); } catch {} };
-  const loadSprints = async () => { try { const r = await getSprints(); setSprints(r.data); } catch {} };
+  const loadSprints = async () => { try { const r = await getSprints(task.teamspaceId ? String(task.teamspaceId) : undefined); setSprints(r.data); } catch {} };
   const loadChildTasks = async () => {
     if (!task?.id) return;
     try { const r = await getTasks(); setChildTasks(r.data.filter(t => t.parentId === task.id)); } catch {}

@@ -356,7 +356,7 @@ export default function TasksPage({ project = null, onBack = null }) {
   };
 
   const fetchSprints = async () => {
-    try { const res = await getSprints(activeTeamspaceId); setSprints(res.data); }
+    try { const res = await getSprints(project?.teamspaceId ? String(project.teamspaceId) : activeTeamspaceId); setSprints(res.data); }
     catch (err) { console.error(err); }
   };
 
