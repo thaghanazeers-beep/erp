@@ -1,10 +1,11 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import {
   updateTask, deleteTask, createTask, uploadTaskAttachments, downloadAttachmentBlob,
   addTaskComment, reactTaskComment, deleteTaskComment,
 } from '../api';
 import FilePreviewModal from './FilePreviewModal';
 import AttachmentThumb from './AttachmentThumb';
+import { parseDescription, looksLikeMarkdown, markdownToBlocks } from '../utils/markdownBlocks';
 import Avatar from './Avatar';
 import { tagColor, relTime, renderRich } from './taskUtils';
 import './TaskPanel.css';
@@ -25,13 +26,7 @@ const TYPE_ICON = Object.fromEntries(BLOCK_TYPES.map(b => [b.type, b.icon]));
 
 // tagColor / relTime / renderRich live in ./taskUtils.jsx (shared with the board)
 
-const parseBlocks = (description) => {
-  if (description) {
-    try { const p = JSON.parse(description); if (Array.isArray(p)) return p; } catch { /* plain text */ }
-    return [{ id: String(Date.now()), type: 'text', content: description }];
-  }
-  return [{ id: String(Date.now()), type: 'text', content: '' }];
-};
+const parseBlocks = parseDescription; // JSON blocks; pasted markdown is split into blocks
 const toDateInput = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 const formatSize = (b) => { if (!b) return ''; if (b < 1024) return b + ' B'; if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'; return (b / 1048576).toFixed(1) + ' MB'; };
 const autoGrow = (el) => { if (!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
@@ -122,6 +117,9 @@ export default function TaskPanel({
 
   // ── Description blocks (same JSON format as the full-page editor) ─────
   const saveBlocks = (u) => { setBlocks(u); autoSave({ description: JSON.stringify(u) }); };
+  // Size every text block to its content (also after a reload, not only while typing).
+  const blocksRef = useRef(null);
+  useLayoutEffect(() => { blocksRef.current?.querySelectorAll('textarea').forEach(autoGrow); }, [blocks, tab]);
   const updateBlock = (id, content) => saveBlocks(blocks.map(b => (b.id === id ? { ...b, content } : b)));
   const setBlockType = (id, type) => { setBlockMenu(null); saveBlocks(blocks.map(b => (b.id === id ? { ...b, type } : b))); };
   const focusBlock = (id) => setTimeout(() => document.querySelector(`[data-pb="${id}"]`)?.focus(), 30);
@@ -137,6 +135,18 @@ export default function TaskPanel({
     saveBlocks(blocks.filter(b => b.id !== id));
     if (i > 0) focusBlock(blocks[i - 1].id);
   };
+  // Pasting multi-line markdown (e.g. from Notion) becomes proper blocks.
+  const onBlockPaste = (e, b) => {
+    if (!canEdit) return;
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (!looksLikeMarkdown(text)) return;
+    e.preventDefault();
+    const pasted = markdownToBlocks(text);
+    const idx = blocks.findIndex(x => x.id === b.id);
+    const keepCurrent = (b.content || '').trim() !== '';
+    saveBlocks([...blocks.slice(0, keepCurrent ? idx + 1 : idx), ...pasted, ...blocks.slice(idx + 1)]);
+  };
+
   const onBlockKey = (e, b) => {
     if (!canEdit) return;
     if (e.key === 'Enter' && !e.shiftKey && b.type !== 'code' && b.type !== 'quote') { e.preventDefault(); addBlockAfter(b.id); }
@@ -437,9 +447,9 @@ export default function TaskPanel({
                   : <>Auto: {subtasks.length ? 'from subtasks done' : task.estimatedHours > 0 ? 'from hours logged vs. estimate' : 'from status'}{canEdit && ' · drag to set it yourself'}</>}
               </p>
 
-              <div className="tp-blocks" style={{ opacity: canEdit ? 1 : 0.85 }}>
+              <div className="tp-blocks" ref={blocksRef} style={{ opacity: canEdit ? 1 : 0.85 }}>
                 {blocks.map(b => {
-                  const common = { 'data-pb': b.id, readOnly: !canEdit, onKeyDown: (e) => onBlockKey(e, b) };
+                  const common = { 'data-pb': b.id, readOnly: !canEdit, onKeyDown: (e) => onBlockKey(e, b), onPaste: (e) => onBlockPaste(e, b) };
                   return (
                     <div className="pb" key={b.id}>
                       <div className="pb-gutter">
@@ -468,7 +478,7 @@ export default function TaskPanel({
                         ) : b.type === 'quote' ? <textarea className="pb-textarea pb-quote" rows={2} value={b.content} placeholder="Quote" onChange={e => updateBlock(b.id, e.target.value)} onInput={e => autoGrow(e.target)} {...common} />
                         : b.type === 'code' ? <textarea className="pb-textarea pb-code" rows={3} value={b.content} placeholder="// code" onChange={e => updateBlock(b.id, e.target.value)} onInput={e => autoGrow(e.target)} {...common} />
                         : b.type === 'callout' ? (
-                          <div className="pb-callout"><span>💡</span><input className="pb-input" value={b.content} placeholder="Callout" onChange={e => updateBlock(b.id, e.target.value)} {...common} /></div>
+                          <div className="pb-callout"><span>💡</span><textarea className="pb-textarea" rows={1} value={b.content} placeholder="Callout" onChange={e => updateBlock(b.id, e.target.value)} onInput={e => autoGrow(e.target)} {...common} /></div>
                         ) : <textarea className="pb-textarea" rows={1} value={b.content} placeholder="Write a description… (Enter for a new line block)" onChange={e => updateBlock(b.id, e.target.value)} onInput={e => autoGrow(e.target)} {...common} />}
                     </div>
                   );

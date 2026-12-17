@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import { parseDescription, looksLikeMarkdown, markdownToBlocks } from '../utils/markdownBlocks';
 import Avatar from '../components/Avatar';
 import { updateTask, getTeam, createTask, deleteTask, getTasks, getProjects, getSprints, uploadTaskAttachments, downloadAttachmentBlob } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -13,13 +14,8 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
   const auth = useAuth();
   const currentUser = auth?.user;
   const [title, setTitle] = useState(task?.title || '');
-  const [blocks, setBlocks] = useState(() => {
-    if (task?.description) {
-      try { const p = JSON.parse(task.description); if (Array.isArray(p)) return p; } catch {}
-      return [{ id: Date.now().toString(), type: 'text', content: task.description }];
-    }
-    return [{ id: Date.now().toString(), type: 'text', content: '' }];
-  });
+  // JSON blocks; a lone block of pasted markdown is split into proper blocks
+  const [blocks, setBlocks] = useState(() => parseDescription(task?.description));
   const [status, setStatus] = useState(task?.status || 'Not Yet Started');
   const [assignee, setAssignee] = useState(task?.assignee || '');
   const [dueDate, setDueDate] = useState(task?.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : '');
@@ -113,6 +109,25 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
     const idx = blocks.findIndex(b => b.id === id);
     if (idx > 0) setTimeout(() => { document.querySelector(`[data-block-id="${blocks[idx-1].id}"]`)?.focus(); }, 50);
   };
+  // Pasting multi-line markdown (e.g. from Notion) becomes proper blocks.
+  const handleBlockPaste = (e, block) => {
+    if (!canEdit) return;
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (!looksLikeMarkdown(text)) return;
+    e.preventDefault();
+    const pasted = markdownToBlocks(text);
+    const idx = blocks.findIndex(b => b.id === block.id);
+    const keepCurrent = (block.content || '').trim() !== '';
+    const u = [...blocks.slice(0, keepCurrent ? idx + 1 : idx), ...pasted, ...blocks.slice(idx + 1)];
+    setBlocks(u); autoSave({ blocks: u });
+  };
+
+  // Size every text block to its content (also after a reload, not only while typing).
+  const blocksRef = useRef(null);
+  useLayoutEffect(() => {
+    blocksRef.current?.querySelectorAll('textarea').forEach(el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; });
+  }, [blocks]);
+
   const handleBlockKeyDown = (e, block) => {
     if (!canEdit) return;
     if (e.key === 'Enter' && !e.shiftKey && block.type === 'text') { e.preventDefault(); addBlock(block.id, 'text'); }
@@ -223,7 +238,7 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
         <div className="td-main" style={{ opacity: canEdit ? 1 : 0.8, pointerEvents: canEdit ? 'auto' : 'none' }}>
           <input ref={titleRef} className="td-title" value={title} onChange={(e) => handleTitleChange(e.target.value)} placeholder="Untitled" readOnly={!canEdit} />
 
-          <div className="td-blocks">
+          <div className="td-blocks" ref={blocksRef} onPasteCapture={(e) => { const id = e.target?.dataset?.blockId; const b = id && blocks.find(x => x.id === id); if (b) handleBlockPaste(e, b); }}>
             {blocks.map((block) => (
               <div className="td-block-wrapper" key={block.id}>
                 <div className="td-block-handle" onClick={() => setShowBlockMenu(showBlockMenu === block.id ? null : block.id)}>
@@ -246,7 +261,7 @@ export default function TaskDetailPage({ task, onBack, onUpdated }) {
                 ) : block.type === 'code' ? (
                   <textarea data-block-id={block.id} className="td-block-textarea td-block-code" value={block.content} onChange={(e) => updateBlock(block.id, e.target.value)} placeholder="// Code..." rows={3} />
                 ) : block.type === 'callout' ? (
-                  <div className="td-block-callout"><span className="td-callout-icon">💡</span><input data-block-id={block.id} className="td-block-input" value={block.content} onChange={(e) => updateBlock(block.id, e.target.value)} onKeyDown={(e) => handleBlockKeyDown(e, block)} placeholder="Callout text..." /></div>
+                  <div className="td-block-callout"><span className="td-callout-icon">💡</span><textarea data-block-id={block.id} className="td-block-textarea" rows={1} value={block.content} onChange={(e) => updateBlock(block.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addBlock(block.id); } }} placeholder="Callout text..." /></div>
                 ) : (
                   <textarea data-block-id={block.id} className="td-block-textarea td-block-text" value={block.content} onChange={(e) => updateBlock(block.id, e.target.value)} onKeyDown={(e) => handleBlockKeyDown(e, block)} placeholder="Type '/' for commands, or start writing..." rows={1} onInput={(e) => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }} />
                 )}
