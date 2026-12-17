@@ -54,6 +54,12 @@ const descText = (task) => {
   return task.description;
 };
 
+// Task links: "#/tasks/<taskId>/<task-name>". The name is only for people
+// reading the URL; the id opens the task.
+const taskIdFromHash = () => window.location.hash.match(/^#\/tasks\/([^/?#]+)/)?.[1] || null;
+const taskSlug = (title) => (title || 'untitled').trim().toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'untitled';
+
 // `project` (optional): show only that project's tasks — used when a project is
 // opened from the Projects page, so it gets the same views, table and panel.
 export default function TasksPage({ project = null, onBack = null }) {
@@ -332,18 +338,30 @@ export default function TasksPage({ project = null, onBack = null }) {
   // task is outside the active team/filters or this page was already open.
   useEffect(() => {
     const openPending = async () => {
-      const id = window.pendingOpenTaskId;
+      const fromNotification = !!window.pendingOpenTaskId;
+      const id = window.pendingOpenTaskId || (!project ? taskIdFromHash() : null);
       if (!id) return;
       window.pendingOpenTaskId = null;
       try { const res = await getTask(id); setSelectedTask(res.data); }
       catch (err) {
-        alert(err.response?.status === 404 ? 'That task no longer exists.' : 'You do not have access to that task.');
+        if (fromNotification) {
+          alert(err.response?.status === 404 ? 'That task no longer exists.' : 'You do not have access to that task.');
+        } else if (taskIdFromHash() === id) {
+          // A stale or foreign task link: just show the task list.
+          window.history.replaceState(window.history.state, '', '#/tasks');
+        }
       }
     };
     openPending();
+    // A task link pasted/followed while this page is open
+    const onHash = () => { if (!project && taskIdFromHash()) openPending(); };
     window.addEventListener('NAVIGATE_TO_TASK', openPending);
-    return () => window.removeEventListener('NAVIGATE_TO_TASK', openPending);
-  }, []);
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('NAVIGATE_TO_TASK', openPending);
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `project` is fixed for the life of this page
 
   const fetchTeam = async () => {
     try { const res = await getTeam(); setTeamMembers(res.data); }
@@ -657,6 +675,18 @@ export default function TasksPage({ project = null, onBack = null }) {
   };
 
   // Full-page editor (from the panel's "Open full page")
+  // Keep the URL on the open task ("#/tasks/<id>/<name>"), back to "#/tasks" when closed.
+  const urlTask = fullTask || (selectedTask ? (tasks.find(t => t.id === selectedTask.id) || selectedTask) : null);
+  const urlTaskId = urlTask?.id;
+  const urlTaskTitle = urlTask?.title;
+  useEffect(() => {
+    if (project || !window.location.hash.startsWith('#/tasks')) return;
+    const want = urlTaskId ? `#/tasks/${urlTaskId}/${taskSlug(urlTaskTitle)}` : '#/tasks';
+    if (decodeURIComponent(window.location.hash) !== want) {
+      window.history.replaceState(window.history.state, '', want);
+    }
+  }, [urlTaskId, urlTaskTitle, project]);
+
   if (fullTask) {
     return (
       <TaskDetailPage
@@ -710,6 +740,7 @@ export default function TasksPage({ project = null, onBack = null }) {
 
   // The panel always shows the freshest copy of the selected task
   const panelTask = selectedTask ? (tasks.find(t => t.id === selectedTask.id) || selectedTask) : null;
+
 
   // Page header context: the project / sprint a single "is …" filter points at
   const projectFilterId = filterRules.find(r => r.field === 'project' && r.op === 'is' && r.value)?.value;

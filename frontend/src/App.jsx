@@ -24,8 +24,9 @@ import ErpResourcesPage from './pages/erp/ErpResourcesPage';
 import ErpKpiPage from './pages/erp/ErpKpiPage';
 
 const PAGES = ['dashboard', 'tasks', 'projects', 'sprints', 'workflows', 'team', 'ts-members', 'organization', 'team-settings', 'teamspace-control', 'profile', 'timesheet', 'approvals', 'erp-team', 'pnl', 'erp-reports', 'erp-resources', 'erp-kpi'];
+// "#/tasks/<taskId>/<task-name>" is still the tasks page; the rest of the path is read by that page.
 const pageFromHash = () => {
-  const p = window.location.hash.replace(/^#\/?/, '');
+  const p = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
   return PAGES.includes(p) ? p : 'dashboard';
 };
 
@@ -41,7 +42,7 @@ function AppContent() {
   const navigate = (page) => {
     if (!PAGES.includes(page)) return;
     setActivePage(page);
-    if (window.location.hash !== `#/${page}`) window.location.hash = `/${page}`;
+    if (pageFromHash() !== page || window.location.hash !== `#/${page}`) window.location.hash = `/${page}`;
   };
 
   useEffect(() => {
