@@ -91,7 +91,8 @@ async function syncTasks(notion, log) {
         assignee: typeof assigneeRaw === 'string' ? resolveName(assigneeRaw.split(',')[0].trim()) : '',
         startDate: startDate ? new Date(startDate) : null, dueDate: endDate ? new Date(endDate) : null,
         estimatedHours: estHours ? Number(estHours) : 0, actualHours: actHours ? Number(actHours) : 0,
-        taskType: Array.isArray(taskType) ? taskType : [taskType].filter(Boolean),
+        // Notion's own tags, then a "Notion" badge marking where the task came from.
+        taskType: [...new Set((Array.isArray(taskType) ? taskType : [taskType]).filter(t => t && t !== 'Notion')), 'Notion'],
         notionSprintId: sprintRels[0] || null, notionProjectId: projectRels[0] || null,
         parentId: parentRels[0] ? `notion_${parentRels[0].replace(/-/g, '')}` : null,
         createdDate: new Date(page.created_time),

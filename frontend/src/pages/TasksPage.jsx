@@ -752,8 +752,10 @@ export default function TasksPage({ project = null, onBack = null }) {
 
   const renderCard = (task, i) => {
     const pct = taskProgress(task);
-    const tag = task.taskType?.[0];
+    const tag = task.taskType?.find(t => t !== 'Notion') || task.taskType?.[0];
     const [tagBg, tagFg] = tag ? tagColor(tag) : [];
+    const fromNotion = task.taskType?.includes('Notion') && tag !== 'Notion';
+    const [nBg, nFg] = tagColor('Notion');
     const people = [task.assignee, ...(task.comments || []).map(c => c.author)];
     const overdue = task.dueDate && task.status !== 'Completed' && new Date(task.dueDate) < new Date(new Date().toDateString());
     const preview = descText(task);
@@ -768,6 +770,7 @@ export default function TasksPage({ project = null, onBack = null }) {
             <span className="kb-badge" style={{ background: PRIORITY_COLOR[task.priority] + '1a', color: PRIORITY_COLOR[task.priority] }}>{task.priority}</span>
           )}
           {tag && <span className="kb-badge" style={{ background: tagBg, color: tagFg }}>{tag}</span>}
+          {fromNotion && <span className="kb-badge" style={{ background: nBg, color: nFg }}>Notion</span>}
           {!task.priority && !tag && task.projectId && <span className="kb-badge kb-badge-muted">{getProjectName(task.projectId)}</span>}
           <span className="kb-id">{shortId(task)}</span>
         </div>

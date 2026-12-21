@@ -7,6 +7,7 @@ const TAG_PALETTE = [
   ['rgba(182,76,133,.16)', '#9a3f70'], ['rgba(124,92,191,.16)', '#5b3fa8'], ['rgba(15,157,157,.16)', '#0b7676'],
 ];
 export const tagColor = (tag = '') =>
+  tag === 'Notion' ? ['rgba(55,53,47,.10)', '#37352f'] : // Notion's own ink colour
   TAG_PALETTE[[...String(tag)].reduce((a, c) => a + c.charCodeAt(0), 0) % TAG_PALETTE.length];
 
 export const relTime = (d) => {
