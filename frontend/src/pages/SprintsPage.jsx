@@ -7,7 +7,7 @@ import {
   getProjects, getTeam, syncNotionSprints,
 } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { useTeamspace } from '../context/TeamspaceContext';
+import { useTeamspace, useTaskAccess } from '../context/TeamspaceContext';
 import ViewTabs from '../components/ViewTabs';
 import './SprintsPage.css';
 
@@ -32,7 +32,9 @@ const daysLeft = (end) => {
 export default function SprintsPage() {
   const { user } = useAuth();
   const { activeTeamspaceId } = useTeamspace();
-  const isAdmin = user?.role === 'Admin' || user?.role === 'Team Owner';
+  // Create / start / complete / edit sprints: the team's Leaders and the Admin
+  const { isLeaderOf, isAdmin: isCompanyAdmin } = useTaskAccess();
+  const isAdmin = isLeaderOf(activeTeamspaceId); // (the name is kept: it gates the manage buttons below)
 
   const [sprints, setSprints]     = useState([]);
   const [projects, setProjects]   = useState([]);
@@ -289,7 +291,7 @@ export default function SprintsPage() {
                 onClick={() => setShowComplete(activeSprint)}>✓ Complete Sprint</button>
             )}
             {isAdmin && <button className="btn btn-ghost btn-sm" onClick={() => setEditSprint({ ...activeSprint })}>Edit</button>}
-            {isAdmin && <button className="btn btn-ghost btn-sm sprint-delete" onClick={() => handleDelete(activeSprint)}>Delete</button>}
+            {isCompanyAdmin && <button className="btn btn-ghost btn-sm sprint-delete" onClick={() => handleDelete(activeSprint)}>Delete</button>}
           </div>
 
         <div className="sprint-meta-bar">

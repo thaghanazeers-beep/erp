@@ -798,9 +798,8 @@ app.post('/api/projects', async (req, res) => {
     const data = pick(req.body, PROJECT_FIELDS);
     // A project is created in a team you can work in (Leader/Member); none = Personal.
     data.teamspaceId = mongoose.isValidObjectId(data.teamspaceId) ? data.teamspaceId : null;
-    if (data.teamspaceId && !(await access.canContribute(req.user, data.teamspaceId))) {
-      return res.status(403).json({ message: 'You can only create projects in teams where you are a Leader or Member' });
-    }
+    // In a team: its Leader or an Admin. (No team = your own Personal space.)
+    if (data.teamspaceId && !(await canManageTeam(req.user, data.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
     const project = new Project({ ...data, createdBy: req.user.name });
     await project.save();
     res.status(201).json(project);
@@ -817,6 +816,7 @@ app.put('/api/projects/:id', async (req, res) => {
     if (updates.teamspaceId === '') updates.teamspaceId = null;
     const before = await Project.findById(req.params.id, 'teamspaceId');
     if (!before) return res.status(404).json({ message: 'Project not found' });
+    if (before.teamspaceId && !(await canManageTeam(req.user, before.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
     const project = await Project.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
     if ('teamspaceId' in updates && String(before.teamspaceId || '') !== String(project.teamspaceId || '')) {
       await Task.updateMany({ projectId: project._id.toString() }, { teamspaceId: project.teamspaceId || null });
@@ -1443,6 +1443,13 @@ app.post('/api/workflows/:id/run', async (req, res) => {
 const SPRINT_FIELDS = ['name', 'goal', 'projectId', 'status', 'startDate', 'endDate', 'teamspaceId'];
 
 // GET all sprints (optionally filter by projectId)
+// Creating and managing sprints/projects is for the team's Leaders and the Admin.
+const MANAGE_MSG = 'Only this team\'s Leaders or an Admin can do that';
+async function canManageTeam(user, teamspaceId) {
+  if (!teamspaceId) return access.isAdmin(user);
+  return access.isLeaderOf(user, teamspaceId);
+}
+
 app.get('/api/sprints', async (req, res) => {
   try {
     const filter = {};
@@ -1541,11 +1548,9 @@ app.post('/api/sprints/notion/sync', requireAdmin, async (req, res) => {
 app.post('/api/sprints', async (req, res) => {
   try {
     const data = pick(req.body, SPRINT_FIELDS);
-    // A sprint is created inside a team you work in (Leader/Member).
+    // A sprint is created inside a team, by that team's Leader or an Admin.
     if (!mongoose.isValidObjectId(data.teamspaceId)) return res.status(400).json({ message: 'Open a team to create a sprint in it' });
-    if (!(await access.canContribute(req.user, data.teamspaceId))) {
-      return res.status(403).json({ message: 'You can only create sprints in teams where you are a Leader or Member' });
-    }
+    if (!(await canManageTeam(req.user, data.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
     const sprint = new Sprint({ ...data, createdBy: req.user.name });
     await sprint.save();
     res.status(201).json(sprint);
@@ -1557,8 +1562,14 @@ app.post('/api/sprints', async (req, res) => {
 // UPDATE sprint metadata
 app.put('/api/sprints/:id', async (req, res) => {
   try {
-    const sprint = await Sprint.findByIdAndUpdate(req.params.id, pick(req.body, SPRINT_FIELDS), { new: true, runValidators: true });
-    if (!sprint) return res.status(404).json({ message: 'Sprint not found' });
+    const current = await Sprint.findById(req.params.id, 'teamspaceId');
+    if (!current) return res.status(404).json({ message: 'Sprint not found' });
+    if (!(await canManageTeam(req.user, current.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
+    const updates = pick(req.body, SPRINT_FIELDS);
+    // Moving a sprint to another team needs Leader access there too.
+    if ('teamspaceId' in updates && String(updates.teamspaceId || '') !== String(current.teamspaceId || '')
+        && !(await canManageTeam(req.user, updates.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
+    const sprint = await Sprint.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
     res.json(sprint);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1581,6 +1592,7 @@ app.post('/api/sprints/:id/start', async (req, res) => {
   try {
     const sprint = await Sprint.findById(req.params.id);
     if (!sprint) return res.status(404).json({ message: 'Sprint not found' });
+    if (!(await canManageTeam(req.user, sprint.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
     // Deactivate any other active sprint in this project
     if (sprint.projectId) {
       await Sprint.updateMany({ projectId: sprint.projectId, status: 'active' }, { status: 'completed', completedAt: new Date() });
@@ -1599,6 +1611,7 @@ app.post('/api/sprints/:id/complete', async (req, res) => {
   try {
     const sprint = await Sprint.findById(req.params.id);
     if (!sprint) return res.status(404).json({ message: 'Sprint not found' });
+    if (!(await canManageTeam(req.user, sprint.teamspaceId))) return res.status(403).json({ message: MANAGE_MSG });
 
     const rolloverSprintId = str(req.body.rolloverSprintId); // optional target sprint for unfinished tasks
 
@@ -1629,8 +1642,10 @@ app.post('/api/sprints/:id/complete', async (req, res) => {
 app.post('/api/sprints/:id/tasks', async (req, res) => {
   try {
     const taskId = str(req.body.taskId);
+    const existing = await Task.findOne({ id: taskId });
+    if (!existing || !(await access.canSeeTask(req.user, existing))) return res.status(404).json({ message: 'Task not found' });
+    if (!(await access.canEditTask(req.user, existing))) return res.status(403).json({ message: 'You do not have edit access to this task' });
     const task = await Task.findOneAndUpdate({ id: taskId }, { sprintId: req.params.id }, { new: true });
-    if (!task) return res.status(404).json({ message: 'Task not found' });
     res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1640,6 +1655,9 @@ app.post('/api/sprints/:id/tasks', async (req, res) => {
 // REMOVE task from sprint
 app.delete('/api/sprints/:id/tasks/:taskId', async (req, res) => {
   try {
+    const existing = await Task.findOne({ id: req.params.taskId });
+    if (!existing || !(await access.canSeeTask(req.user, existing))) return res.status(404).json({ message: 'Task not found' });
+    if (!(await access.canEditTask(req.user, existing))) return res.status(403).json({ message: 'You do not have edit access to this task' });
     await Task.findOneAndUpdate({ id: req.params.taskId }, { $unset: { sprintId: '' } });
     res.json({ success: true });
   } catch (err) {
