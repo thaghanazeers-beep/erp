@@ -1007,6 +1007,64 @@ app.post('/api/tasks', async (req, res) => {
   }
 });
 
+// Duplicate one or more tasks (and their subtasks). The copy keeps the details
+// (description, assignee, dates, project, sprint, team, tags, custom fields,
+// estimate) and starts fresh: status "Not Yet Started", no progress, hours
+// logged, comments, attachments or Notion link.
+app.post('/api/tasks/duplicate', async (req, res) => {
+  try {
+    const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(str).filter(Boolean))].slice(0, 200);
+    if (!ids.length) return res.status(400).json({ message: 'Select at least one task to duplicate' });
+    const picked = await Task.find({ id: { $in: ids } });
+    const pickedIds = new Set(picked.map(t => t.id));
+    const created = [];
+    let skipped = ids.length - picked.length;
+
+    const allowed = async (t) => (await access.canSeeTask(req.user, t))
+      && (t.teamspaceId ? await access.canContribute(req.user, t.teamspaceId) : await access.canEditTask(req.user, t));
+
+    const copyOf = (t, parentId, isRoot) => new Task({
+      id: `task_${crypto.randomUUID()}`,
+      title: isRoot ? `${t.title || 'Untitled'} (copy)` : t.title,
+      description: t.description || '',
+      status: 'Not Yet Started',
+      priority: t.priority || '',
+      assignee: t.assignee || '',
+      dueDate: t.dueDate, startDate: t.startDate,
+      projectId: t.projectId, sprintId: t.sprintId, pageId: t.pageId,
+      teamspaceId: t.teamspaceId,
+      parentId,
+      estimatedHours: t.estimatedHours || 0, actualHours: 0, progress: null,
+      taskType: (t.taskType || []).filter(x => x !== 'Notion'), // "Notion" marks imported tasks only
+      customProperties: (t.customProperties || []).map(p => ({ definitionId: p.definitionId, value: p.value })),
+      createdDate: new Date(), updatedBy: req.user.name,
+    });
+
+    for (const t of picked) {
+      // A subtask whose parent is also selected is copied together with that parent.
+      if (t.parentId && pickedIds.has(t.parentId)) continue;
+      if (!(await allowed(t))) { skipped++; continue; }
+      const root = copyOf(t, t.parentId, true);
+      await root.save(); created.push(root);
+      // subtasks, level by level
+      let level = [[t.id, root.id]];
+      for (let depth = 0; level.length && depth < 5; depth++) {
+        const next = [];
+        for (const [oldId, newId] of level) {
+          for (const child of await Task.find({ parentId: oldId })) {
+            const c = copyOf(child, newId, false);
+            await c.save(); created.push(c); next.push([child.id, c.id]);
+          }
+        }
+        level = next;
+      }
+    }
+    res.status(201).json({ created, skipped });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.put('/api/tasks/:id', async (req, res) => {
   try {
     const updates = { ...pick(req.body, TASK_FIELDS.filter(f => f !== 'id')), updatedBy: req.user.name };

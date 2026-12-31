@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { downloadXlsx } from '../utils/xlsx';
-import { getTask, getTasks, createTask, updateTask, deleteTask, getTeam, getProjects, getSprints, getTeamspaces, updateTeamspaceViews, getProperties, createProperty, deleteProperty } from '../api';
+import { duplicateTasks, getTask, getTasks, createTask, updateTask, deleteTask, getTeam, getProjects, getSprints, getTeamspaces, updateTeamspaceViews, getProperties, createProperty, deleteProperty } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useTeamspace, useTaskAccess } from '../context/TeamspaceContext';
 import TaskDetailPage from './TaskDetailPage';
@@ -295,6 +295,19 @@ export default function TasksPage({ project = null, onBack = null }) {
       });
       await fetchTasks();
     } catch (err) { console.error(err); }
+  };
+
+  // Duplicate the selected tasks (with their subtasks); the copies are added to the same team/project/sprint.
+  const handleDuplicate = async (ids) => {
+    if (!ids.length) return;
+    try {
+      const res = await duplicateTasks(ids);
+      setSelectedTasksIds([]);
+      await fetchTasks();
+      if (res.data.skipped) alert(`${res.data.skipped} task${res.data.skipped === 1 ? ' was' : 's were'} not duplicated (no access).`);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not duplicate the tasks.');
+    }
   };
 
   const handleBulkDelete = async () => {
@@ -1100,6 +1113,7 @@ export default function TasksPage({ project = null, onBack = null }) {
                     <option value="None">No sprint</option>
                     {sprints.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
                   </select>
+                  <button className="btn btn-ghost btn-sm" onClick={() => handleDuplicate(selectedTasksIds)}>Duplicate</button>
                   <button className="btn btn-danger btn-sm" onClick={handleBulkDelete}>Delete</button>
                   <button className="btn btn-ghost btn-sm" onClick={() => setSelectedTasksIds([])}>Clear</button>
                 </div>
@@ -1194,6 +1208,7 @@ export default function TasksPage({ project = null, onBack = null }) {
               <option value="None">No sprint</option>
               {sprints.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
             </select>
+            <button className="btn btn-ghost btn-sm" onClick={() => handleDuplicate(selectedTasksIds)}>Duplicate</button>
             <button className="btn btn-danger btn-sm" onClick={handleBulkDelete}>Delete</button>
             <button className="btn btn-ghost btn-sm" onClick={() => setSelectedTasksIds([])}>Clear</button>
           </div>
@@ -1257,6 +1272,7 @@ export default function TasksPage({ project = null, onBack = null }) {
           canApprove={canApprove(panelTask)}
           onClose={() => { setSelectedTask(null); fetchTasks(); }}
           onOpenFull={() => { setFullTask(panelTask); setSelectedTask(null); }}
+          onDuplicate={() => { const id = panelTask.id; setSelectedTask(null); handleDuplicate([id]); }}
           onUpdated={fetchTasks}
           onDeleted={() => { setSelectedTask(null); fetchTasks(); }}
         />
